@@ -50,6 +50,24 @@
 .ticker-runtime-shell .chip-final { color: #cdd6e4; background: #2a3142; }
 .ticker-runtime-shell .chip-pre        { color: #0b0e14; background: #F2C94C; }
 .ticker-runtime-shell .chip-standings  { color: #0c120e; background: #7CF29B; }
+.ticker-runtime-shell .chip-standings.chip-champion { color: #1a1405; background: #f5c542; }
+
+/* ── Season over: champion card (every card style) — champion's color, big logo left, text right, MLB round emblem far right ── */
+.ticker-runtime-shell .champ-card {
+  width: max-content; align-items: center; gap: 6cqh; padding: 0 7cqh 0 5cqh;
+  background: linear-gradient(100deg, var(--champ-c1) 0%, #0b0e14 78%);
+}
+.ticker-runtime-shell .champ-bar { position: absolute; top: 0; left: 0; right: 0; height: 1.6cqh; background: var(--champ-c2); }
+.ticker-runtime-shell .champ-logo { flex: 0 0 auto; height: 70cqh; width: 70cqh; display: flex; align-items: center; justify-content: center; }
+.ticker-runtime-shell .champ-logo img { max-height: 100%; max-width: 100%; object-fit: contain; filter: drop-shadow(0 1.5cqh 3cqh rgba(0,0,0,.55)); }
+.ticker-runtime-shell .champ-text { display: flex; flex-direction: column; gap: 3cqh; white-space: nowrap; }
+.ticker-runtime-shell .champ-eyebrow { font-weight: 800; font-size: 6.2cqh; letter-spacing: .14em; color: #f5c542; }
+.ticker-runtime-shell .champ-name { font-weight: 900; font-size: 15cqh; line-height: .95; color: #fff; }
+.ticker-runtime-shell .champ-row { display: flex; align-items: center; gap: 2.6cqh; font-size: 6.4cqh; color: #b8bfca; font-weight: 700; }
+.ticker-runtime-shell .champ-row b { font-family: 'Spline Sans Mono', monospace; color: #fff; font-size: 7.4cqh; }
+.ticker-runtime-shell .champ-row img { height: 9cqh; width: auto; }
+.ticker-runtime-shell .champ-vs { font-size: 5cqh; color: #8a93a2; }
+.ticker-runtime-shell .champ-round { flex: 0 0 auto; height: 46cqh; width: auto; margin-left: 3cqh; }
 .ticker-runtime-shell .chip-flag-green  { color: #0c120e; background: #3dd68c; }
 .ticker-runtime-shell .chip-flag-yellow { color: #0c120e; background: #F2C94C; }
 .ticker-runtime-shell .chip-flag-red    { color: #ffffff; background: #e03131; }

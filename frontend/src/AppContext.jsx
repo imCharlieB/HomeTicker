@@ -681,6 +681,8 @@ export function AppContextProvider({ children }) {
         useWeekFilterOverride,
       })
 
+      // season over with nothing left to show: load its news (if turned on) before the league counts as loaded, so the rotation keeps it for the news
+      if (!payload?.normalizedGames?.length && (payload?.staleEventCount ?? 0) > 0) await refreshLeagueNews(league)
       setRuntimeLoadStateByLeagueId((current) => ({ ...current, [league.id]: { loading: false, error: '' } }))
 
       let finalPayload = payload
@@ -711,7 +713,9 @@ export function AppContextProvider({ children }) {
         }
       }
 
-      if (gameCount > 0) {
+      // the backend emptied the slate on purpose (every game older than 7 days, e.g. the offseason): forget the old games too
+      const staleOnly = gameCount === 0 && (finalPayload?.staleEventCount ?? 0) > 0
+      if (gameCount > 0 || staleOnly) {
         setStableGoodGamesByLeagueId((cur) => ({
           ...cur,
           [league.id]: finalPayload?.normalizedGames || [],
@@ -721,7 +725,7 @@ export function AppContextProvider({ children }) {
       setRuntimePayloadByLeagueId((current) => {
         const prev = current[league.id]
         const prevCount = Array.isArray(prev?.normalizedGames) ? prev.normalizedGames.length : 0
-        if (gameCount === 0 && prevCount > 0) return current
+        if (gameCount === 0 && prevCount > 0 && !staleOnly) return current
         return { ...current, [league.id]: finalPayload }
       })
 
@@ -892,8 +896,11 @@ export function AppContextProvider({ children }) {
     const p = runtimePayloadByLeagueId[league.id]
     const hasP = Array.isArray(p?.normalizedGames) && p.normalizedGames.length > 0
     const hasS = Array.isArray(stableGoodGamesByLeagueId[league.id]) && stableGoodGamesByLeagueId[league.id].length > 0
+    // a league with no games still shows its news cards in the ticker (not when the news sits in a grid panel)
+    const newsInPanel = config?.layout?.mode === 'grid' && (config?.layout?.panels || []).some((pn) => pn.type === 'news' && pn.enabled !== false)
+    const hasN = Boolean(league.showNews) && !newsInPanel && (newsByLeagueId[league.id]?.length ?? 0) > 0
 
-    if (!hasP && !hasS) {
+    if (!hasP && !hasS && !hasN) {
       const ls = runtimeLoadStateByLeagueId[league.id]
       const thisLeagueLoadDone = !ls || !ls.loading
       if (thisLeagueLoadDone) {
@@ -903,7 +910,7 @@ export function AppContextProvider({ children }) {
         handoffGraceRef.current = Date.now() + 800
       }
     }
-  }, [isTickerRuntime, runtimeLeagueIndex, runtimeLeagues, runtimePayloadByLeagueId, stableGoodGamesByLeagueId, runtimeHasAnyGamesAcrossEnabledLeagues, runtimeLoadStateByLeagueId, handoffCheckKey])
+  }, [isTickerRuntime, runtimeLeagueIndex, runtimeLeagues, runtimePayloadByLeagueId, stableGoodGamesByLeagueId, runtimeHasAnyGamesAcrossEnabledLeagues, runtimeLoadStateByLeagueId, handoffCheckKey, newsByLeagueId])
 
   useEffect(() => {
     if (!isTickerRuntime || !runtimeDisplayLeague) return

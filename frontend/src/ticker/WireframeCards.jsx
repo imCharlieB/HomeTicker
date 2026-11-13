@@ -1337,8 +1337,12 @@ export function BoardCard({ game, isSoloSlate, renderLeague }) {
     }
     const leader = shape(displayEntries[0], 0)
     const fieldRows = displayEntries.slice(1, 5).map((e, i) => shape(e, i + 1))
-    const eyebrow = isTeams ? 'CHAMPIONSHIP LEADER' : 'POINTS LEADER'
-    const subLabel = isTeams ? "CONSTRUCTORS' STANDINGS" : isF1 ? "DRIVERS' STANDINGS" : 'STANDINGS'
+    // season over (backend flag): the leader is the champion
+    const year = game?.season ? `${game.season} ` : ''
+    const eyebrow = game?.seasonOver
+      ? (isTeams ? `${year}CONSTRUCTORS' CHAMPION` : `${year}CHAMPION`)
+      : (isTeams ? 'CHAMPIONSHIP LEADER' : 'POINTS LEADER')
+    const subLabel = game?.seasonOver ? 'FINAL STANDINGS' : isTeams ? "CONSTRUCTORS' STANDINGS" : isF1 ? "DRIVERS' STANDINGS" : 'STANDINGS'
 
     return (
       <div className={`card d-board d-standings ${isF1 ? (isTeams ? 'st-f1 st-teams' : 'st-f1') : ''}`}>
@@ -1365,7 +1369,9 @@ export function BoardCard({ game, isSoloSlate, renderLeague }) {
                 <div className="st-title">{title}</div>
                 <div className="st-sub">{subLabel}</div>
               </div>
-              {game?.isPlayoffs ? <span className="chip chip-standings">PLAYOFFS</span> : null}
+              {game?.seasonOver
+                ? <span className="chip chip-standings chip-champion">CHAMPION</span>
+                : game?.isPlayoffs ? <span className="chip chip-standings">PLAYOFFS</span> : null}
             </div>
             <div className="st-cards">
               {fieldRows.map((r, i) => (
@@ -1635,7 +1641,36 @@ export function BoardCard({ game, isSoloSlate, renderLeague }) {
 
 // ── Top-level dispatcher ───────────────────────────────────────────────────
 
+// Season over: the backend's 'champion' card (home = the champion, away = the team they beat in the title game / series). Same card for
+// every card style. Only MLB has a round emblem (the World Series logo); other leagues show the text alone.
+function ChampionCard({ game }) {
+  const champ = game?.teams?.home || {}
+  const beat = game?.teams?.away || {}
+  const roundLogo = String(game?.leagueId || '').toLowerCase() === 'mlb' && /world series/i.test(game?.title || '')
+    ? `/logos/mlb-postseason/${ROUND_LOGO.WS}.png` : ''
+  const primary = champ.palette?.primary || '#1b2230'
+  const accent = champ.palette?.alternate || '#f5c542'
+  return (
+    <div className="card champ-card" style={{ '--champ-c1': primary, '--champ-c2': accent }}>
+      <div className="champ-bar" />
+      {champ.logo ? <div className="champ-logo"><img src={champ.logo} alt="" /></div> : null}
+      <div className="champ-text">
+        <span className="champ-eyebrow">{String(game?.title || '').toUpperCase()}</span>
+        <span className="champ-name">{champ.name}</span>
+        <span className="champ-row">
+          <b>WON {champ.score}–{beat.score}</b>
+          <span className="champ-vs">vs</span>
+          {beat.logo ? <img src={beat.logo} alt="" /> : null}
+          <span className="champ-beat">{beat.name}</span>
+        </span>
+      </div>
+      {roundLogo ? <img className="champ-round" src={roundLogo} alt="" /> : null}
+    </div>
+  )
+}
+
 export default function WireframeCard({ game }) {
+  if (game?.state === 'champion') return <ChampionCard game={game} />
   const flags = densityFlags({ density: game?.density })
   const style = game?.cardStyle || 'slab'
   if (style === 'spine') return <SpineCard game={game} flags={flags} />

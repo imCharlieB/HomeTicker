@@ -155,7 +155,8 @@
 
 /* digits and marquee fill the full band height — max-height: none overrides the solo cap */
 .ticker-runtime-card.ticker-runtime-card-style-digits,
-.ticker-runtime-card.ticker-runtime-card-style-marquee {
+.ticker-runtime-card.ticker-runtime-card-style-marquee,
+.ticker-runtime-card.ticker-runtime-card-state-champion {
   padding: 0;
   width: max-content;
   min-width: 0;

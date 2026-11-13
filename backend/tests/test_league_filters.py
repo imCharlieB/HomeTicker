@@ -132,3 +132,59 @@ def test_baseball_today_filter_keeps_espn_slate() -> None:
         sport="baseball",
         week_filter_applied=False,
     )
+
+
+def test_event_older_than_seven_days_is_stale() -> None:
+    now = datetime(2026, 11, 12, 12, tzinfo=timezone.utc)
+    assert espn._event_is_stale({"date": "2026-10-29T00:00Z"}, now)        # the World Series, two weeks ago
+    assert not espn._event_is_stale({"date": "2026-11-08T20:00Z"}, now)    # NASCAR finale, four days ago
+    assert not espn._event_is_stale({"date": "2026-11-20T00:00Z"}, now)    # upcoming
+    assert not espn._event_is_stale({}, now)                                # no date: keep it
+
+
+def _title_event(note: str, *, date: str, a: tuple, h: tuple, series: dict | None = None, season: int = 2026) -> dict:
+    comp = {
+        "notes": [{"type": "event", "headline": note}],
+        "competitors": [
+            {"homeAway": "away", "score": a[2], "winner": a[3], "team": {"id": a[0], "abbreviation": a[1], "displayName": a[1] + " team"}},
+            {"homeAway": "home", "score": h[2], "winner": h[3], "team": {"id": h[0], "abbreviation": h[1], "displayName": h[1] + " team"}},
+        ],
+    }
+    if series:
+        comp["series"] = series
+    return {"date": date, "season": {"year": season}, "status": {"type": {"state": "post", "completed": True}}, "competitions": [comp]}
+
+
+def test_champion_from_deciding_series_game() -> None:
+    series = {"completed": True, "summary": "MIL wins series 4-1", "competitors": [{"id": "30", "wins": 1}, {"id": "8", "wins": 4}]}
+    ev = _title_event("World Series - Game 5", date="2026-10-29T00:00Z", a=("8", "MIL", "6", True), h=("30", "TB", "2", False), series=series)
+    g = espn.champion_game_from_events([ev], sport="baseball", league="mlb", league_id="mlb")
+    assert g["state"] == "champion" and g["title"] == "2026 World Series Champions"
+    assert (g["teams"]["home"]["abbreviation"], g["teams"]["home"]["score"]) == ("MIL", "4")
+    assert (g["teams"]["away"]["abbreviation"], g["teams"]["away"]["score"]) == ("TB", "1")
+
+
+def test_series_game_that_did_not_decide_it_gives_no_champion() -> None:
+    series = {"completed": False, "summary": "NY leads series 3-1", "competitors": [{"id": "18", "wins": 3}, {"id": "24", "wins": 1}]}
+    ev = _title_event("NBA Finals - Game 4", date="2026-06-12T00:30Z", a=("24", "SA", "106", False), h=("18", "NY", "107", True), series=series)
+    assert espn.champion_game_from_events([ev], sport="basketball", league="nba", league_id="nba") is None
+
+
+def test_champion_from_single_title_game() -> None:
+    sb = _title_event("Super Bowl LX", date="2026-02-08T23:30Z", a=("17", "NE", "13", False), h=("26", "SEA", "29", True), season=2025)
+    g = espn.champion_game_from_events([sb], sport="football", league="nfl", league_id="nfl")
+    assert g["title"] == "Super Bowl LX Champions" and g["teams"]["home"]["abbreviation"] == "SEA" and g["teams"]["home"]["score"] == "29"
+    cfp = _title_event("College Football Playoff National Championship Presented by AT&T", date="2026-01-20T00:30Z",
+                       a=("2390", "MIA", "21", False), h=("84", "IU", "27", True), season=2025)
+    g = espn.champion_game_from_events([cfp], sport="football", league="college-football", league_id="college-football")
+    assert g["title"] == "2025 National Champions" and g["teams"]["home"]["abbreviation"] == "IU"
+
+
+def test_champion_titles() -> None:
+    assert espn._champion_title("NBA Finals - Game 5", 2026) == "2026 NBA Champions"
+    assert espn._champion_title("Stanley Cup Final - Game 6", 2026) == "2026 Stanley Cup Champions"
+
+
+def test_regular_season_game_is_not_a_title_game() -> None:
+    ev = _title_event("", date="2026-09-28T00:30Z", a=("1", "AAA", "1", False), h=("2", "BBB", "2", True))
+    assert espn.champion_game_from_events([ev], sport="baseball", league="mlb", league_id="mlb") is None

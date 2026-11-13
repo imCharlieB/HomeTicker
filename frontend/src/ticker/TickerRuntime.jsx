@@ -225,7 +225,7 @@ const MemoizedCard = memo(function MemoizedCard({
   const sportToken = cssToken(game?.sport, 'generic')
   const stateToken = cssToken(game?.state, 'unknown')
   const cardStyle = game?.cardStyle || 'standard'
-  const isWireframe = WIREFRAME_STYLES.has(cardStyle)
+  const isWireframe = WIREFRAME_STYLES.has(cardStyle) || game?.state === 'champion' // the champion card is the same in every style
   const colorMode = game?.colorMode || 'full'
   return (
     <article

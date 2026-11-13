@@ -201,6 +201,96 @@ def _event_matches_game_filter(
     return True
 
 
+STALE_EVENT_DAYS = 7
+
+
+def _event_is_stale(event: dict, now_utc: datetime) -> bool:
+    """True for an event that started more than STALE_EVENT_DAYS ago. In the offseason ESPN's default scoreboard keeps serving the last slate
+    (the World Series, the NASCAR finale) for months; dropping it lets the league come back empty and leave the rotation."""
+    event_date_str = str(event.get("date") or "").strip()
+    if not event_date_str:
+        return False
+    try:
+        event_date = datetime.fromisoformat(event_date_str.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if event_date.tzinfo is None:
+        event_date = event_date.replace(tzinfo=timezone.utc)
+    return event_date < now_utc - timedelta(days=STALE_EVENT_DAYS)
+
+
+_TITLE_GAME = re.compile(r"world series|finals?\b|stanley cup|super bowl|national championship", re.I)
+
+
+def _champion_title(headline: str, season_year: int | None) -> str:
+    """ESPN's note on the deciding game -> the card's eyebrow: 'World Series - Game 5' -> '2026 World Series Champions',
+    'Super Bowl LX' -> 'Super Bowl LX Champions', 'College Football Playoff National Championship Presented by AT&T' -> '2025 National Champions'."""
+    name = re.sub(r"\s+-\s+game\s+\d+.*$", "", headline, flags=re.I)
+    name = re.sub(r"\s+presented by.*$", "", name, flags=re.I).strip()
+    if "national championship" in name.lower():
+        name = "National"
+    name = re.sub(r"\s+(finals?|championship)$", "", name, flags=re.I).strip()  # 'NBA Finals' -> 'NBA', 'Stanley Cup Final' -> 'Stanley Cup'
+    if season_year and not re.search(r"\b[IVXLC]+$", name):  # Super Bowl LX already names its year
+        name = f"{season_year} {name}"
+    return f"{name} Champions"
+
+
+def champion_game_from_events(events: list[dict], *, sport: str, league: str, league_id: str) -> dict | None:
+    """The season's title game among the events ESPN still serves after the season (the World Series, the NBA Finals, the Stanley Cup Final,
+    the Super Bowl, the CFP title game): a synthetic 'champion' card for its winner. None when no finished title game is there."""
+    best = None
+    for event in events:
+        comps = event.get("competitions") or []
+        comp = comps[0] if comps else {}
+        if not ((event.get("status") or {}).get("type") or {}).get("completed"):
+            continue
+        headline = next((n.get("headline") for n in comp.get("notes") or [] if _TITLE_GAME.search(str(n.get("headline") or ""))), None)
+        if not headline:
+            continue
+        series = comp.get("series") or {}
+        if series and not series.get("completed"):
+            continue  # a series game that did not decide it
+        if best is None or str(event.get("date") or "") > str(best[0].get("date") or ""):
+            best = (event, comp, headline, series)
+    if not best:
+        return None
+    event, comp, headline, series = best
+    competitors = [c for c in comp.get("competitors") or [] if isinstance(c, dict)]
+    if len(competitors) != 2:
+        return None
+    if series:
+        wins = {str(c.get("id")): c.get("wins") for c in series.get("competitors") or []}
+        for c in competitors:
+            c["_won"] = wins.get(str((c.get("team") or {}).get("id")))
+        competitors.sort(key=lambda c: -(c.get("_won") or 0))
+    else:
+        competitors.sort(key=lambda c: 0 if c.get("winner") else 1)
+        for c in competitors:
+            c["_won"] = c.get("score")
+    if series and competitors[0].get("_won") == competitors[1].get("_won"):
+        return None
+    if not series and not competitors[0].get("winner"):
+        return None
+
+    def _team(c: dict, side: str) -> dict:
+        t = c.get("team") or {}
+        return {
+            "id": str(t.get("id") or ""), "name": t.get("displayName") or t.get("name") or "", "abbreviation": t.get("abbreviation") or "",
+            "shortName": t.get("shortDisplayName") or "", "color": t.get("color") or "", "alternateColor": t.get("alternateColor") or "",
+            "logo": t.get("logo") or "", "score": str(c.get("_won") if c.get("_won") is not None else ""), "homeAway": side,
+        }
+
+    season_year = (event.get("season") or {}).get("year")
+    return {
+        "id": f"champion-{league_id}", "gameId": f"champion-{league_id}", "sport": sport, "league": league, "leagueId": league_id,
+        "state": "champion", "isLive": False, "isCompleted": True, "startTimeUtc": event.get("date"),
+        "title": _champion_title(str(headline), season_year),
+        "championResult": "series" if series else "game",
+        # the card reads home = the champion, away = the team they beat
+        "teams": {"home": _team(competitors[0], "home"), "away": _team(competitors[1], "away")},
+    }
+
+
 def _iter_event_competitors(event: dict) -> list[dict]:
     competitions = event.get("competitions") or []
     if not isinstance(competitions, list) or not competitions:
@@ -427,7 +517,11 @@ def get_scoreboard(
         ap_ranked_team_ids = {tid: r for tid, r in ranks_map.items() if r <= rankings_limit}
 
     filtered_events: list[dict] = []
+    stale_events: list[dict] = []
     for event in events:
+        if _event_is_stale(event, now):
+            stale_events.append(event)
+            continue
         if not _event_matches_game_filter(
             event,
             game_filter,
@@ -1973,6 +2067,20 @@ def get_scoreboard(
                 _with_order.append(_order)
         normalized_games = _with_order
 
+    # Season over: every game ESPN still serves is more than a week old. Team sports show the champion (from the title game in that old
+    # slate); racing keeps its standings cards, flagged so they read as the final standings.
+    if stale_events:
+        if entry.sport == "racing":
+            if all(str(g.get("state") or "").lower() == "standings" for g in normalized_games):
+                season_year = ((payload.get("leagues") or [{}])[0].get("season") or {}).get("year") if isinstance(payload, dict) else None
+                for g in normalized_games:
+                    g["seasonOver"] = True
+                    g["season"] = season_year
+        elif not normalized_games:
+            champion = champion_game_from_events(stale_events, sport=entry.sport, league=entry.league, league_id=entry.league_id)
+            if champion:
+                normalized_games.append(champion)
+
     event_count = len(filtered_events)
     return {
         "sport": entry.sport,
@@ -1990,6 +2098,7 @@ def get_scoreboard(
             "apRankedTeamCount": len(ap_ranked_team_ids),
         },
         "rawEventCount": len(events),
+        "staleEventCount": len(stale_events),
         "eventCount": event_count,
         "normalizedGameCount": len(normalized_games),
         "normalizedGames": normalized_games,
