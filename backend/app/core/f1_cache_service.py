@@ -1,7 +1,7 @@
 """F1-specific data sync service.
 
 Pulls from two sources:
-  - livetiming.formula1.com/static  (driver list, team colours, headshots)
+  - ESPN (the driver grid of the latest race; livetiming.formula1.com/static now answers 401)
   - media.formula1.com Cloudinary CDN (team car renders, circuit maps)
 
 Stores everything in the existing logo-store format so the rest of the app
@@ -196,6 +196,89 @@ def _build_espn_f1_athlete_map() -> dict[str, str]:
     return athlete_map
 
 
+# ESPN team name → (F1's own team name, F1 team colour). The F1 names are what the team logos, standings and setup
+# pages match on; the colours are F1's (ESPN's shades differ). A team missing here keeps ESPN's name and colour.
+_F1_TEAMS: dict[str, tuple[str, str]] = {
+    "alpine": ("Alpine", "00A1E8"),
+    "aston martin": ("Aston Martin", "229971"),
+    "audi": ("Audi", "F50537"),
+    "sauber": ("Audi", "F50537"),
+    "cadillac": ("Cadillac", "909090"),
+    "ferrari": ("Ferrari", "ED1131"),
+    "haas": ("Haas F1 Team", "9C9FA2"),
+    "mclaren": ("McLaren", "F47600"),
+    "mercedes": ("Mercedes", "00D7B6"),
+    "racing bulls": ("Racing Bulls", "6C98FF"),
+    "red bull": ("Red Bull Racing", "4781D7"),
+    "williams": ("Williams", "1868DB"),
+}
+
+# F1's photo code is the first 3 letters of the first name + first 3 of the surname + "01" — except where F1 uses
+# the driver's legal first name (Kimi Antonelli is "Andrea Kimi").
+_F1_DRIVER_CODE_OVERRIDES: dict[str, str] = {"antonelli": "andant01"}
+
+_F1_HEADSHOT_TEMPLATE = (
+    "{cdn}/d_driver_fallback_image.png/content/dam/fom-website/drivers"
+    "/{letter}/{CODE}_{first}_{last}/{code}.png.transform/1col/image.png"
+)
+
+
+def _ascii(text: str) -> str:
+    return unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode().strip()
+
+
+def _espn_latest_grid(now: datetime) -> tuple[str, dict[str, dict]]:
+    """The grid of the latest F1 race on ESPN, as DriverList.json-shaped entries: {car_number: {FullName, Tla, TeamName, TeamColour, HeadshotUrl}}."""
+    scoreboard = _fetch_json("https://site.api.espn.com/apis/site/v2/sports/racing/f1/scoreboard")
+    calendar = ((scoreboard.get("leagues") or [{}])[0].get("calendar")) or []
+    started = []
+    for item in calendar:
+        try:
+            start = datetime.fromisoformat(str(item.get("startDate") or "").replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if start <= now:
+            started.append((start, item))
+    started.sort(key=lambda pair: pair[0], reverse=True)
+
+    for _start, item in started[:4]:   # newest first; a weekend whose race has no grid yet falls back to the one before
+        m = re.search(r"/events/(\d+)", str((item.get("event") or {}).get("$ref") or ""))
+        if not m:
+            continue
+        event = _fetch_json(f"{_ESPN_CORE_F1_BASE}/events/{m.group(1)}")
+        race = next((c for c in event.get("competitions") or [] if (c.get("type") or {}).get("abbreviation") == "Race"), None)
+        competitors = [c for c in (race or {}).get("competitors") or [] if c.get("id")]
+        if not competitors:
+            continue
+
+        def _entry(comp: dict) -> tuple[str, dict] | None:
+            try:
+                athlete = _fetch_json(f"{_ESPN_CORE_F1_BASE}/athletes/{comp['id']}")
+            except Exception:
+                return None
+            first = _ascii(str(athlete.get("firstName") or ""))
+            last = _ascii(str(athlete.get("lastName") or ""))
+            tla = str(athlete.get("abbreviation") or "").strip().upper()
+            if not first or not last or not tla:
+                return None
+            vehicle = comp.get("vehicle") or {}
+            espn_team = str(vehicle.get("manufacturer") or "").strip()
+            team_name, colour = _F1_TEAMS.get(espn_team.lower(), (espn_team, str(vehicle.get("teamColor") or "").strip()))
+            code = _F1_DRIVER_CODE_OVERRIDES.get(last.lower()) or f"{first[:3]}{last.replace(' ', '')[:3]}01".lower()
+            headshot = _F1_HEADSHOT_TEMPLATE.format(
+                cdn=_F1_CDN_BASE, letter=first[0].upper(), CODE=code.upper(),
+                first=first.replace(" ", "_"), last=last.replace(" ", "_"), code=code,
+            )
+            number = str(vehicle.get("number") or comp["id"])
+            return number, {"FullName": f"{first} {last}", "Tla": tla, "TeamName": team_name, "TeamColour": colour, "HeadshotUrl": headshot}
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+            entries = dict(e for e in executor.map(_entry, competitors) if e)
+        if entries:
+            return str(item.get("label") or ""), entries
+    return "", {}
+
+
 # ---------------------------------------------------------------------------
 # Main service
 # ---------------------------------------------------------------------------
@@ -261,14 +344,14 @@ class F1CacheService:
     # -----------------------------------------------------------------------
 
     def sync_drivers(self, year: int = 2026) -> dict:
-        path = self._latest_race_path(year)
-        if not path:
-            return {"ok": False, "error": "No completed race session found in index"}
-
+        # The grid comes from ESPN's latest race: F1's live-timing site (DriverList.json) answers 401 since late 2026.
+        # The entries are built in the same shape DriverList.json had, so everything below is unchanged.
         try:
-            driver_list: dict = _fetch_json(f"{_F1_STATIC_BASE}/{path}DriverList.json")
+            path, driver_list = _espn_latest_grid(datetime.now(timezone.utc))
         except Exception as exc:
-            return {"ok": False, "error": f"Failed to fetch DriverList: {exc}"}
+            return {"ok": False, "error": f"Failed to fetch the F1 grid from ESPN: {exc}"}
+        if not driver_list:
+            return {"ok": False, "error": "No F1 race with a grid found on ESPN"}
 
         meta = self.store.load_league_meta("f1-drivers")
         meta.ts = datetime.now(timezone.utc).isoformat()
