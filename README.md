@@ -19,34 +19,9 @@ HomeTicker runs as a single Docker container on your home server. It rotates liv
 
 ---
 
-## Install with Docker Compose
-
-```bash
-git clone https://github.com/imCharlieB/HomeTicker.git
-cd HomeTicker
-docker compose up -d --build
-```
-
-Then open `http://<server-address>:8000/setup` to configure it.
-
-All settings and cached data (`config.json`, logos, team metadata and the runtime cache) live in the `hometicker_data` volume, mounted at `/data`. They are kept when you rebuild or update the container.
-
-**Update:**
-
-```bash
-git pull
-docker compose up -d --build
-```
-
-Open displays reload by themselves when they detect the new build.
-
----
-
 ## Install with Portainer
 
-Before you deploy, change `TZ` in the stack to your timezone (for example `America/New_York`). It decides which games count as "today".
-
-### Option A: paste a stack (Web editor)
+GitHub builds the HomeTicker image on every update and publishes it as `ghcr.io/imcharlieb/hometicker:edge`, so Portainer only has to pull it.
 
 1. In Portainer, go to **Stacks → Add stack** and name it `hometicker`.
 2. Choose **Web editor** and paste:
@@ -54,38 +29,46 @@ Before you deploy, change `TZ` in the stack to your timezone (for example `Ameri
    ```yaml
    services:
      hometicker:
-       build:
-         context: https://github.com/imCharlieB/HomeTicker.git#main
-       image: hometicker:latest
-       container_name: hometicker
+       image: ghcr.io/imcharlieb/hometicker:edge
+       restart: unless-stopped
        ports:
          - "8000:8000"
        environment:
-         - DATA_DIR=/data
-         - TZ=America/Chicago   # your timezone
+         - TZ=America/New_York   # your timezone
        volumes:
          - hometicker_data:/data
-       restart: unless-stopped
 
    volumes:
      hometicker_data:
    ```
 
-3. Click **Deploy the stack**. Docker builds the image straight from GitHub, which takes a few minutes the first time.
-4. Open `http://<server-address>:8000/setup`.
-
-To update, open the stack, click **Update the stack**, and turn on rebuilding the image so it fetches the latest code.
-
-### Option B: deploy from the repository
-
-1. In Portainer, go to **Stacks → Add stack** and name it `hometicker`.
-2. Choose **Repository** and enter `https://github.com/imCharlieB/HomeTicker`, reference `refs/heads/main`, compose path `docker-compose.yml`.
-3. Under **Environment variables**, add `TZ` with your timezone (for example `America/New_York`). Without it the stack uses `America/Chicago`.
+3. Change `TZ` to your timezone if you're not on Eastern time. It decides which games count as "today".
 4. Click **Deploy the stack**, then open `http://<server-address>:8000/setup`.
 
-To update, open the stack and click **Pull and redeploy**, with re-pull and rebuild turned on.
+**Update:** open the stack, click **Update the stack**, and turn on **Re-pull image**. Open displays reload by themselves when they detect the new build.
 
-Your settings and logos live in the `hometicker_data` volume either way, so updates and rebuilds keep them.
+Your settings and cached data (`config.json`, logos, team metadata and the runtime cache) live in the `hometicker_data` volume, so updates keep them.
+
+---
+
+## Install with Docker Compose
+
+Same image, from the command line:
+
+```bash
+curl -O https://raw.githubusercontent.com/imCharlieB/HomeTicker/main/docker-compose.yml
+docker compose up -d
+```
+
+Update with `docker compose pull && docker compose up -d`.
+
+To build the image yourself from a checkout instead of pulling it:
+
+```bash
+git clone https://github.com/imCharlieB/HomeTicker.git
+cd HomeTicker
+docker compose -f docker-compose.yml -f compose.build.yaml up -d --build
+```
 
 ---
 
@@ -188,7 +171,9 @@ backend/              Python/FastAPI backend: ESPN data, logo cache, config API
 frontend/             React/Vite app: ticker display and setup UI
 custom_components/    Home Assistant integration (hometicker)
 Dockerfile            Multi-stage image: builds the frontend, runs the backend on port 8000
-docker-compose.yml    Compose file, also used as a Portainer stack
+docker-compose.yml    Compose file / Portainer stack (pulls the published image)
+compose.build.yaml    Override to build the image locally instead
+.github/workflows/    Builds and publishes the image to ghcr.io on every push to main
 
 config.json       Your saved settings (created on first run)
 logos/            Cached team and league logos

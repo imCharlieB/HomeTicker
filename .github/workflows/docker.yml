@@ -1,0 +1,44 @@
+name: Docker image and release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: |
+          image=ghcr.io/imcharlieb/hometicker
+          version=$(python3 -c "import json; print(json.load(open('custom_components/hometicker/manifest.json'))['version'])")
+          docker build --provenance=false \
+            -t "$image:edge" -t "$image:sha-$GITHUB_SHA" -t "$image:$version" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$version" .
+          docker push "$image:sha-$GITHUB_SHA"
+          docker push "$image:$version"
+          docker push "$image:edge"
+
+  release:
+    # Creates a GitHub release once per version in manifest.json (HACS offers releases).
+    # Bump the version in custom_components/hometicker/manifest.json to cut the next one.
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          version=$(python3 -c "import json; print(json.load(open('custom_components/hometicker/manifest.json'))['version'])")
+          if gh release view "v$version" >/dev/null 2>&1; then exit 0; fi
+          gh release create "v$version" --target "$GITHUB_SHA" --title "HomeTicker $version" --generate-notes
