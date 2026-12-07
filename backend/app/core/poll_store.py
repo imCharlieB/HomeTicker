@@ -79,6 +79,8 @@ def load_polls(league_id: str) -> dict[str, Any] | None:
             for tid, team in meta.teams.items()
             if isinstance(team.data.get("polls"), dict) and head["label"] in team.data["polls"]
         }
+        # The header keeps its own copy of the ranks: before the league's teams are synced there is no team record to hold them.
+        ranks = {**(head.get("ranks") or {}), **ranks}
         polls.append({**head, "ranks": ranks})
     return {"league": league_id, "checkedAt": meta.sync.get("pollsCheckedAt"), "polls": polls}
 
@@ -93,7 +95,7 @@ def save_polls(league_id: str, polls: list[dict[str, Any]], checked_at: datetime
             team = meta.teams.get(tid)
             if team is not None:
                 team.data.setdefault("polls", {})[poll["label"]] = rank
-    meta.sync["polls"] = [{key: poll.get(key) for key in ("label", "name", "week", "updated")} for poll in polls]
+    meta.sync["polls"] = [{key: poll.get(key) for key in ("label", "name", "week", "updated", "ranks")} for poll in polls]
     meta.sync["pollsCheckedAt"] = checked_at.isoformat()
     store.save_league_meta(meta)
 
@@ -118,6 +120,8 @@ def polls_due(stored: dict[str, Any] | None, now: datetime) -> bool:
             break
     if due and not recently(RECHECK):
         return True
+    if not any(p.get("ranks") for p in polls) and not recently(RECHECK):
+        return True  # headers stored but every rank lost (saved before the teams were synced): pull again
     if {"AP", "COACHES"} - {p.get("label") for p in polls} and not recently(RECHECK):
         return True  # one of the two weekly polls is missing from our copy: ask again soon instead of waiting a week
     has_cfp = any(p.get("label") == "CFP" for p in polls)

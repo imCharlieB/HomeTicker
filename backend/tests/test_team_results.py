@@ -232,3 +232,15 @@ def test_postseason_standings_are_not_pulled_again_for_every_finished_playoff_ga
     assert needs_standings_refresh(snap, finished_unreflected) is True                # regular season: g2 is new, ask ESPN
     assert needs_standings_refresh(snap, finished_unreflected, frozen=True) is False  # playoffs: standings never change, keep the stored copy
     assert needs_standings_refresh(None, finished_unreflected, frozen=True) is True   # but nothing stored yet: pull once
+
+
+def test_poll_ranks_survive_when_the_league_has_no_synced_teams(tmp_path, monkeypatch):
+    # A fresh install (empty team-meta) used to drop every rank, and then not ask again for a week.
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    from app.core.poll_store import load_polls, polls_due, save_polls
+    save_polls("college-football", [{"label": "AP", "week": 15, "updated": "2026-12-06T19:12Z", "ranks": {"61": 1, "333": 2}}], _at("2026-12-06T20:00Z"))
+    stored = load_polls("college-football")
+    assert stored["polls"][0]["ranks"] == {"61": 1, "333": 2}
+    lost = {"polls": [{"label": "AP", "updated": "2026-12-06T19:12Z"}, {"label": "COACHES", "updated": "2026-12-06T20:07Z"}], "checkedAt": "2026-12-06T22:00:00+00:00"}
+    assert polls_due(lost, _at("2026-12-06T22:10Z")) is False             # just asked
+    assert polls_due(lost, _at("2026-12-06T22:31Z")) is True              # headers without ranks: pull again after 30 minutes
