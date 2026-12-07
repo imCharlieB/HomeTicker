@@ -516,27 +516,60 @@ def get_scoreboard(
         ranks_map, _label = headline_from_stored(_stored_polls(), rankings_poll)
         ap_ranked_team_ids = {tid: r for tid, r in ranks_map.items() if r <= rankings_limit}
 
-    filtered_events: list[dict] = []
-    stale_events: list[dict] = []
-    for event in events:
-        if _event_is_stale(event, now):
-            stale_events.append(event)
-            continue
-        if not _event_matches_game_filter(
-            event,
-            game_filter,
-            sport=entry.sport,
-            week_filter_applied=effective_week is not None,
-            now_utc=now,
-        ):
-            continue
-        if not _event_matches_team_filter(event, parsed_included_teams):
-            continue
-        if _normalized(entry.sport) != "racing" and not _event_matches_group_filter(event, parsed_included_groups, team_group_memberships):
-            continue
-        if ap_ranked_team_ids and not _event_matches_rankings_filter(event, ap_ranked_team_ids):
-            continue
-        filtered_events.append(event)
+    def _apply_filters(events: list[dict]) -> tuple[list[dict], list[dict]]:
+        kept: list[dict] = []
+        stale: list[dict] = []
+        for event in events:
+            if _event_is_stale(event, now):
+                stale.append(event)
+                continue
+            if not _event_matches_game_filter(
+                event,
+                game_filter,
+                sport=entry.sport,
+                week_filter_applied=effective_week is not None,
+                now_utc=now,
+            ):
+                continue
+            if not _event_matches_team_filter(event, parsed_included_teams):
+                continue
+            if _normalized(entry.sport) != "racing" and not _event_matches_group_filter(event, parsed_included_groups, team_group_memberships):
+                continue
+            if ap_ranked_team_ids and not _event_matches_rankings_filter(event, ap_ranked_team_ids):
+                continue
+            kept.append(event)
+        return kept, stale
+
+    filtered_events, stale_events = _apply_filters(events)
+
+    # Nothing left this week after the filters (e.g. the week before the bowls has only Army-Navy, unranked): show the next calendar week
+    # that has something, so the ticker shows the upcoming schedule instead of nothing. Looks at most 3 weeks ahead.
+    if (
+        week is None
+        and entry.supports_week_filter
+        and _normalized(entry.sport) != "racing"
+        and not [e for e in filtered_events if not _has_unknown_team(e)]
+    ):
+        try:
+            calendar_weeks = resolve_calendar_weeks(payload)
+            at = current_week_index(calendar_weeks, now)
+            if at is not None:
+                for cw in calendar_weeks[at + 1:at + 4]:
+                    ahead = _scoreboard_client.fetch(
+                        entry=entry,
+                        week=cw.week,
+                        seasontype=cw.seasontype,
+                        use_cache=cache_ttl_seconds > 0,
+                        cache_ttl_seconds=cache_ttl_seconds,
+                    )
+                    ahead_events = ahead.payload.get("events") if isinstance(ahead.payload, dict) else []
+                    kept, stale = _apply_filters(ahead_events if isinstance(ahead_events, list) else [])
+                    if [e for e in kept if not _has_unknown_team(e)]:
+                        fetch_result, payload, effective_week = ahead, ahead.payload, cw.week
+                        filtered_events, stale_events = kept, stale
+                        break
+        except Exception:
+            pass  # best-effort: keep this week's (empty) result
 
     if ap_ranked_team_ids:
         filtered_events.sort(key=lambda ev: _event_best_rank(ev, ap_ranked_team_ids))
