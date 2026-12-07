@@ -495,6 +495,22 @@ class F1CacheService:
             "132212": "Audi",
             "132211": "Cadillac",
         }
+        _ESPN_FIELDS: dict[str, tuple[str, str]] = {}   # espn_id -> (abbreviation, color)
+        # Every constructor from ESPN's team list, so a fresh install (no "Sync Teams & Logos" for F1) gets all
+        # the cars, not just the two above.
+        try:
+            teams_payload = _fetch_json("https://site.api.espn.com/apis/site/v2/sports/racing/f1/teams")
+            for item in ((teams_payload.get("sports") or [{}])[0].get("leagues") or [{}])[0].get("teams") or []:
+                team = item.get("team") or {}
+                espn_id = str(team.get("id") or "").strip()
+                name = str(team.get("displayName") or "").strip()
+                slug = _slug_for_team(name)
+                if espn_id and name and slug:
+                    _ESPNID_STUB.setdefault(espn_id, slug)
+                    _DISPLAY_NAMES.setdefault(espn_id, name)
+                    _ESPN_FIELDS[espn_id] = (str(team.get("abbreviation") or ""), str(team.get("color") or ""))
+        except Exception as exc:
+            print(f"[f1-cache] ESPN team list failed: {exc}")
         try:
             f1_meta = self.store.load_league_meta("f1")
             changed = False
@@ -519,11 +535,14 @@ class F1CacheService:
                     continue
                 entry = f1_meta.teams.get(espn_id)
                 if entry is None:
+                    abbreviation, color = _ESPN_FIELDS.get(espn_id, ("", ""))
                     entry = TeamLogoInfo(
                         id=espn_id,
-                        abbreviation="",
+                        abbreviation=abbreviation,
                         display_name=_DISPLAY_NAMES[espn_id],
                     )
+                    if color:
+                        entry.color = color
                     f1_meta.teams[espn_id] = entry
                 entry.logos["car"] = f"f1/{slug}_car.webp"
                 entry.remote_urls["car"] = _CAR_URL_TEMPLATE.format(cdn=_F1_CDN_BASE, slug=slug)
