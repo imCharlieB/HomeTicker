@@ -27,7 +27,12 @@ GitHub builds the HomeTicker image on every update and publishes it as `ghcr.io/
 2. Choose **Repository**: repository `https://github.com/imCharlieB/HomeTicker`, reference `refs/heads/main`, compose path `docker-compose.yml`.
 3. Click **Deploy the stack**, then open `http://<server-address>:8010/setup`.
 
-HomeTicker uses port **8010** (Portainer itself uses 8000). The timezone defaults to `America/New_York`; it decides which games count as "today". If you're elsewhere, add an environment variable `TZ` (for example `America/Chicago`) in step 2.
+Optional environment variables (add them in step 2, under **Environment variables**):
+
+| Variable | Default | What it does |
+|---|---|---|
+| `PORT` | `8010` | The port HomeTicker runs on. Change it if something else on your server already uses 8010; then open `http://<server-address>:<PORT>/setup`. (Portainer itself uses 8000.) |
+| `TZ` | `America/New_York` | Your timezone, for example `America/Chicago`. It decides which games count as "today". |
 
 **Update:** open the stack and click **Pull and redeploy** with **Re-pull image** on. Open displays reload by themselves when they detect the new build.
 

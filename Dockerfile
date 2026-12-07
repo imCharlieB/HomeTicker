@@ -10,7 +10,8 @@ RUN npm run build
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    DATA_DIR=/data
+    DATA_DIR=/data \
+    PORT=8010
 WORKDIR /app
 
 # tzdata so the TZ variable works ("today's games" use the server's local date).
@@ -35,4 +36,5 @@ EXPOSE 8010
 
 WORKDIR /app/backend
 ENTRYPOINT ["docker-entrypoint.sh"]
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8010"]
+# PORT (default 8010) is the port the server listens on inside the container.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8010}"]

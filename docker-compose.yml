@@ -3,8 +3,9 @@ services:
     image: ghcr.io/imcharlieb/hometicker:edge
     restart: unless-stopped
     ports:
-      - "8010:8010"
+      - "${PORT:-8010}:${PORT:-8010}"
     environment:
+      - PORT=${PORT:-8010}   # change in one place: server port inside and outside
       - TZ=${TZ:-America/New_York}   # your timezone
     volumes:
       - hometicker_data:/data
