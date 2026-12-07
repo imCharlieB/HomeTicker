@@ -1,8 +1,9 @@
 from pathlib import Path
 import mimetypes
+import os
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .api.alerts import router as alerts_router
@@ -58,10 +59,23 @@ app.mount(
     name="team-logos",
 )
 
-def _serve_frontend_index() -> FileResponse:
+# index.html and the root files (logo, favicons) keep the same name across deploys, so the browser must check
+# with the server before reusing its copy (a 304 when unchanged). /assets/* has hashed names and caches as before.
+_REVALIDATE = {"Cache-Control": "no-cache"}
+
+
+def _revalidated_file(path: Path, request: Request | None) -> Response:
+    response = FileResponse(path, headers=_REVALIDATE, stat_result=os.stat(path))
+    etag = response.headers.get("etag")
+    if request is not None and etag and request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"etag": etag, **_REVALIDATE})
+    return response
+
+
+def _serve_frontend_index(request: Request | None = None) -> Response:
     if not _frontend_index.exists():
         raise RuntimeError("Frontend build not found. Run 'npm run build' in frontend/.")
-    return FileResponse(_frontend_index)
+    return _revalidated_file(_frontend_index, request)
 
 
 @app.on_event("startup")
@@ -76,28 +90,28 @@ def health() -> dict[str, str]:
 
 
 @app.get("/", include_in_schema=False)
-def root() -> FileResponse:
-    return _serve_frontend_index()
+def root(request: Request) -> Response:
+    return _serve_frontend_index(request)
 
 
 @app.get("/setup", include_in_schema=False)
 @app.get("/setup/{full_path:path}", include_in_schema=False)
-def setup_shell(full_path: str = "") -> FileResponse:
+def setup_shell(request: Request, full_path: str = "") -> Response:
     _ = full_path
-    return _serve_frontend_index()
+    return _serve_frontend_index(request)
 
 
 # SPA fallback + serve root-level static assets (favicon.svg, hometicker-logo.svg, etc.)
 # This must come after all API routes.
 @app.get("/{full_path:path}", include_in_schema=False)
-async def serve_spa(full_path: str):
+async def serve_spa(full_path: str, request: Request):
     # If the exact file exists in dist (e.g. favicon.svg, logo, etc.), serve it
     candidate = _frontend_dist / full_path
     if candidate.is_file():
-        return FileResponse(candidate)
+        return _revalidated_file(candidate, request)
 
     # Otherwise serve the SPA shell
-    return _serve_frontend_index()
+    return _serve_frontend_index(request)
 
 
 @app.get("/api/v1/app-shell")
