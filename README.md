@@ -21,31 +21,15 @@ HomeTicker runs as a single Docker container on your home server. It rotates liv
 
 ## Install with Portainer
 
-GitHub builds the HomeTicker image on every update and publishes it as `ghcr.io/imcharlieb/hometicker:edge`, so Portainer only has to pull it.
+GitHub builds the HomeTicker image on every update and publishes it as `ghcr.io/imcharlieb/hometicker:edge`, so Portainer only pulls it.
 
 1. In Portainer, go to **Stacks → Add stack** and name it `hometicker`.
-2. Choose **Web editor** and paste:
+2. Choose **Repository**: repository `https://github.com/imCharlieB/HomeTicker`, reference `refs/heads/main`, compose path `docker-compose.yml`.
+3. Click **Deploy the stack**, then open `http://<server-address>:8010/setup`.
 
-   ```yaml
-   services:
-     hometicker:
-       image: ghcr.io/imcharlieb/hometicker:edge
-       restart: unless-stopped
-       ports:
-         - "8000:8000"
-       environment:
-         - TZ=America/New_York   # your timezone
-       volumes:
-         - hometicker_data:/data
+HomeTicker uses port **8010** (Portainer itself uses 8000). The timezone defaults to `America/New_York`; it decides which games count as "today". If you're elsewhere, add an environment variable `TZ` (for example `America/Chicago`) in step 2.
 
-   volumes:
-     hometicker_data:
-   ```
-
-3. Change `TZ` to your timezone if you're not on Eastern time. It decides which games count as "today".
-4. Click **Deploy the stack**, then open `http://<server-address>:8000/setup`.
-
-**Update:** open the stack, click **Update the stack**, and turn on **Re-pull image**. Open displays reload by themselves when they detect the new build.
+**Update:** open the stack and click **Pull and redeploy** with **Re-pull image** on. Open displays reload by themselves when they detect the new build.
 
 Your settings and cached data (`config.json`, logos, team metadata and the runtime cache) live in the `hometicker_data` volume, so updates keep them.
 
@@ -75,18 +59,18 @@ docker compose -f docker-compose.yml -f compose.build.yaml up -d --build
 ## Show the Ticker on a Display (Fully Kiosk Browser)
 
 1. Install **Fully Kiosk Browser** on the Android display.
-2. Set the **Start URL** to `http://<server-address>:8000/?kiosk=1`.
+2. Set the **Start URL** to `http://<server-address>:8010/?kiosk=1`.
    - `?kiosk=1` hides the cursor and scrollbars.
 3. In Fully Kiosk settings, turn on fullscreen, keep the screen on, and launch on boot.
 4. In the HomeTicker setup UI under **Display**, set the width and height to match the panel (for example 1920 × 380). Leave them at 0 to use the display's own size.
 
-Any other browser works too: open `http://<server-address>:8000/` for the ticker.
+Any other browser works too: open `http://<server-address>:8010/` for the ticker.
 
 ---
 
 ## Setup UI
 
-Open `http://<server-address>:8000/setup`.
+Open `http://<server-address>:8010/setup`.
 
 Sections:
 - **Overview**: first-run checklist and section status
@@ -115,7 +99,7 @@ HomeTicker ships a custom Home Assistant integration that adds native entities, 
 3. Search for **HomeTicker** in HACS and install it.
 4. Restart Home Assistant.
 5. Go to **Settings → Devices & Services → Add integration** and search for **HomeTicker**.
-6. Enter your HomeTicker URL (for example `http://192.168.1.x:8000`). The integration checks that it can reach the server.
+6. Enter your HomeTicker URL (for example `http://192.168.1.x:8010`). The integration checks that it can reach the server.
 7. Open the integration options to choose which HA entities to mirror to the display.
 
 ### Manual install (without HACS)
@@ -170,7 +154,7 @@ python -m pytest tests/
 backend/              Python/FastAPI backend: ESPN data, logo cache, config API
 frontend/             React/Vite app: ticker display and setup UI
 custom_components/    Home Assistant integration (hometicker)
-Dockerfile            Multi-stage image: builds the frontend, runs the backend on port 8000
+Dockerfile            Multi-stage image: builds the frontend, runs the backend on port 8010
 docker-compose.yml    Compose file / Portainer stack (pulls the published image)
 compose.build.yaml    Override to build the image locally instead
 .github/workflows/    Builds and publishes the image to ghcr.io on every push to main

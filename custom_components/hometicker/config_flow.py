@@ -47,7 +47,7 @@ class HomeTickerConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=vol.Schema({vol.Required(CONF_URL): str}),
             errors=errors,
-            description_placeholders={"example": "http://192.168.1.x:8000"},
+            description_placeholders={"example": "http://192.168.1.x:8010"},
         )
 
     @staticmethod
