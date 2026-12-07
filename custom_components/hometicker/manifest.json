@@ -1,7 +1,7 @@
 {
   "domain": "hometicker",
   "name": "HomeTicker",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "config_flow": true,
   "documentation": "https://github.com/imCharlieB/HomeTicker",
   "iot_class": "local_polling",
