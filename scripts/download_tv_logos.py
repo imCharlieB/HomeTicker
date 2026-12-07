@@ -21,7 +21,7 @@ from pathlib import Path
 
 CDN = 'https://cdn.jsdelivr.net/gh/tv-logo/tv-logos@main/countries/united-states'
 WM  = 'https://upload.wikimedia.org'
-WM_HEADERS = {'User-Agent': 'PiBarTicker/1.0 (logo-download-script)'}
+WM_HEADERS = {'User-Agent': 'HomeTicker/1.0 (logo-download-script)'}
 
 # (local filename, full URL)
 LOGOS = [

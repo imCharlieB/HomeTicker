@@ -2,25 +2,25 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect to PiBarTicker",
-        "description": "Enter the URL of your PiBarTicker backend (e.g. {example})",
+        "title": "Connect to HomeTicker",
+        "description": "Enter the URL of your HomeTicker backend (e.g. {example})",
         "data": {
-          "url": "PiBarTicker URL"
+          "url": "HomeTicker URL"
         }
       }
     },
     "error": {
-      "cannot_connect": "Could not connect. Check the URL and make sure the Pi is online."
+      "cannot_connect": "Could not connect. Check the URL and make sure the HomeTicker server is online."
     },
     "abort": {
-      "already_configured": "This PiBarTicker is already configured."
+      "already_configured": "This HomeTicker is already configured."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Sensor mirroring",
-        "description": "Pick whole devices (every sensor on them is mirrored, e.g. a Bambu Lab printer and its AMS units) and/or single entities to mirror to the PiBarTicker display. Configure display position in the PiBarTicker setup UI.",
+        "description": "Pick whole devices (every sensor on them is mirrored, e.g. a Bambu Lab printer and its AMS units) and/or single entities to mirror to the HomeTicker display. Configure display position in the HomeTicker setup UI.",
         "data": {
           "devices": "Devices to mirror (all their sensors)",
           "sensors": "Single entities to mirror"
@@ -31,7 +31,7 @@
   "services": {
     "notify": {
       "name": "Send alert",
-      "description": "Send an alert message to the PiBarTicker display.",
+      "description": "Send an alert message to the HomeTicker display.",
       "fields": {
         "message": {
           "name": "Message",

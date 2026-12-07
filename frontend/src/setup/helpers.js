@@ -141,7 +141,7 @@ export function getSectionSnapshots(cfg) {
   const homeAssistantBoard = findBoardByType(cfg, 'home-assistant')
   const sportsBoard = findBoardByType(cfg, 'sports')
   return {
-    display: { monitor: cfg.monitor, kiosk: cfg.kiosk, layout: cfg.layout },
+    display: { monitor: cfg.monitor, layout: cfg.layout },
     theme: { theme: cfg.theme },
     ticker: {
       sportsBoard,

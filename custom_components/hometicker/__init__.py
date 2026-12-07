@@ -1,4 +1,4 @@
-"""PiBarTicker Home Assistant integration."""
+"""HomeTicker Home Assistant integration."""
 from __future__ import annotations
 
 import json
@@ -123,7 +123,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 timeout=aiohttp.ClientTimeout(total=5),
             )
         except Exception as exc:  # noqa: BLE001
-            _LOGGER.warning("PiBarTicker notify failed: %s", exc)
+            _LOGGER.warning("HomeTicker notify failed: %s", exc)
 
     async def handle_clear_alert(call):
         key = str(call.data.get("key", "")).strip()
@@ -137,7 +137,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 timeout=aiohttp.ClientTimeout(total=5),
             )
         except Exception as exc:  # noqa: BLE001
-            _LOGGER.warning("PiBarTicker clear_alert failed: %s", exc)
+            _LOGGER.warning("HomeTicker clear_alert failed: %s", exc)
 
     hass.services.async_register(DOMAIN, "notify", handle_notify)
     hass.services.async_register(DOMAIN, "clear_alert", handle_clear_alert)
@@ -166,7 +166,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 def _setup_sensor_bridge(
     hass: HomeAssistant, entry: ConfigEntry, entity_ids: list[str]
 ) -> None:
-    """Subscribe to state changes for selected entities and push to PiBarTicker."""
+    """Subscribe to state changes for selected entities and push to HomeTicker."""
 
     @callback
     def _state_changed(event) -> None:
@@ -240,7 +240,7 @@ async def _push_sensor(hass: HomeAssistant, entry: ConfigEntry, state) -> None:
             timeout=aiohttp.ClientTimeout(total=5),
         )
     except Exception as exc:  # noqa: BLE001
-        _LOGGER.debug("PiBarTicker sensor push failed for %s: %s", state.entity_id, exc)
+        _LOGGER.debug("HomeTicker sensor push failed for %s: %s", state.entity_id, exc)
         return
 
     if domain == "image":
@@ -266,7 +266,7 @@ async def _push_cover_image(hass: HomeAssistant, entry: ConfigEntry, state) -> N
             try:
                 base = get_url(hass)
             except NoURLAvailableError:
-                _LOGGER.debug("PiBarTicker: no Home Assistant URL to read %s from", state.entity_id)
+                _LOGGER.debug("HomeTicker: no Home Assistant URL to read %s from", state.entity_id)
                 return
         picture = base.rstrip("/") + str(picture)
     session = async_get_clientsession(hass)
@@ -288,7 +288,7 @@ async def _push_cover_image(hass: HomeAssistant, entry: ConfigEntry, state) -> N
             if post.status == 200:
                 sent[state.entity_id] = stamp
     except Exception as exc:  # noqa: BLE001
-        _LOGGER.debug("PiBarTicker cover image push failed for %s: %s", state.entity_id, exc)
+        _LOGGER.debug("HomeTicker cover image push failed for %s: %s", state.entity_id, exc)
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -306,9 +306,9 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
                     f"{url}/api/v1/ha/sensors/{entity_id}",
                     timeout=aiohttp.ClientTimeout(total=5),
                 )
-                _LOGGER.debug("PiBarTicker: removed entity %s from display", entity_id)
+                _LOGGER.debug("HomeTicker: removed entity %s from display", entity_id)
             except Exception as exc:  # noqa: BLE001
-                _LOGGER.debug("PiBarTicker sensor delete failed for %s: %s", entity_id, exc)
+                _LOGGER.debug("HomeTicker sensor delete failed for %s: %s", entity_id, exc)
 
     await hass.config_entries.async_reload(entry.entry_id)
 

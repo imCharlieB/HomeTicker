@@ -19,9 +19,9 @@ from .core.paths import bootstrap_runtime_dirs, get_runtime_paths
 
 
 app = FastAPI(
-    title="PiBarTicker API",
+    title="HomeTicker API",
     version="0.1.0",
-    summary="Pi-first sports ticker backend",
+    summary="Sports and home ticker backend",
 )
 
 app.include_router(config_router)
@@ -72,7 +72,7 @@ def startup() -> None:
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "service": "pibarticker-backend"}
+    return {"status": "ok", "service": "hometicker-backend"}
 
 
 @app.get("/", include_in_schema=False)
@@ -87,7 +87,7 @@ def setup_shell(full_path: str = "") -> FileResponse:
     return _serve_frontend_index()
 
 
-# SPA fallback + serve root-level static assets (favicon.svg, pibarticker-logo.svg, etc.)
+# SPA fallback + serve root-level static assets (favicon.svg, hometicker-logo.svg, etc.)
 # This must come after all API routes.
 @app.get("/{full_path:path}", include_in_schema=False)
 async def serve_spa(full_path: str):
@@ -106,7 +106,7 @@ def app_shell() -> dict[str, object]:
     runtime_paths = get_runtime_paths()
 
     return {
-        "name": "PiBarTicker",
+        "name": "HomeTicker",
         "phase": "phase-1",
         "surfaces": ["kiosk", "setup"],
         "modules": {

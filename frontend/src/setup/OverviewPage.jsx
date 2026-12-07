@@ -53,7 +53,6 @@ export default function OverviewPage() {
           <div className="overview-kv-list">
             <div className="overview-kv-row"><span>Mode</span><span>{config.monitor.mode}</span></div>
             <div className="overview-kv-row"><span>Resolution</span><span>{config.monitor.width} × {config.monitor.height}</span></div>
-            <div className="overview-kv-row"><span>Kiosk startup</span><span>{config.kiosk.autoStart}</span></div>
           </div>
         </button>
         <button type="button" className="overview-item" onClick={() => setActivePage('theme')}>

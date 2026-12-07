@@ -18,29 +18,6 @@ class MonitorConfig(AppBaseModel):
     mode: Literal["single", "dual"] = "single"
     width: int = 1920
     height: int = 380
-    swapOutputs: bool = False
-
-
-class KioskConfig(AppBaseModel):
-    autoStart: Literal["disabled", "autostart"] = "autostart"
-    chromiumFlags: list[str] = Field(
-        default_factory=lambda: [
-            "--noerrdialogs",
-            "--disable-infobars",
-            "--force-device-scale-factor=1",
-            "--enable-gpu-rasterization",
-            "--enable-zero-copy",
-            "--ignore-gpu-blocklist",
-            "--disable-smooth-scrolling",
-            "--overscroll-history-navigation=0",
-            "--disable-translate",
-            "--disable-features=TranslateUI",
-            "--enable-features=OverlayScrollbar,VaapiVideoDecoder",
-            "--disable-webgpu",
-            "--disable-session-crashed-bubble",
-            "--check-for-update-interval=31536000",
-        ]
-    )
 
 
 class TeamThemeConfig(AppBaseModel):
@@ -175,7 +152,6 @@ class LayoutConfig(AppBaseModel):
 
 class AppConfig(AppBaseModel):
     monitor: MonitorConfig = Field(default_factory=MonitorConfig)
-    kiosk: KioskConfig = Field(default_factory=KioskConfig)
     boards: list[BoardConfig] = Field(default_factory=list)
     theme: ThemeConfig = Field(default_factory=ThemeConfig)
     layout: LayoutConfig = Field(default_factory=LayoutConfig)
@@ -300,37 +276,15 @@ class ConfigStore:
                             ]
                             changed = True
 
-            # Migration: strip known-bad Chromium flags and normalize --enable-features.
-            _kiosk_data = data.get("kiosk")
-            if isinstance(_kiosk_data, dict):
-                _flags = _kiosk_data.get("chromiumFlags")
-                if isinstance(_flags, list):
-                    _BAD = {
-                        "--no-decommit-pooled-pages",
-                        "--kiosk",
-                        "--ozone-platform=wayland",
-                        "--ozone-platform=x11",
-                        "--use-gl=egl",
-                        "--start-maximized",
-                    }
-                    _WAYLAND_FEATURES = {"WaylandWindowDecorations"}
-                    _cleaned = []
-                    for _f in _flags:
-                        _s = str(_f).strip()
-                        if _s in _BAD:
-                            changed = True
-                            continue
-                        if _s.startswith("--enable-features="):
-                            _parts = [p for p in _s[len("--enable-features="):].split(",") if p not in _WAYLAND_FEATURES]
-                            _norm = f"--enable-features={','.join(_parts)}" if _parts else None
-                            if _norm != _s:
-                                changed = True
-                                if _norm:
-                                    _cleaned.append(_norm)
-                                continue
-                        _cleaned.append(_s)
-                    if changed:
-                        _kiosk_data["chromiumFlags"] = _cleaned
+            # Migration: the Raspberry Pi kiosk settings were removed (Chromium flags,
+            # kiosk autostart, dual-output swap) - drop them so validation passes.
+            if "kiosk" in data:
+                data.pop("kiosk")
+                changed = True
+            _monitor_data = data.get("monitor")
+            if isinstance(_monitor_data, dict) and "swapOutputs" in _monitor_data:
+                _monitor_data.pop("swapOutputs")
+                changed = True
 
             # Migration: strip old layout fields (tickerPosition, tickerSize, gridRows, gridCols)
             # replaced by panels list in LayoutConfig.

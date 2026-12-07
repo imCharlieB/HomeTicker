@@ -21,7 +21,7 @@ from .paths import get_runtime_paths
 from .logo_store import LeagueTeamMeta, LogoStore, TeamLogoInfo
 
 _BASE = "https://www.indycar.com"
-_UA = {"User-Agent": "Mozilla/5.0 (PiBarTicker)"}
+_UA = {"User-Agent": "Mozilla/5.0 (HomeTicker)"}
 _LEAGUE = "irl-drivers"
 
 _CARD_RE = re.compile(r'<a href="/Drivers/([A-Za-z0-9\-]+)" class="driver-card">(.*?)</a>', re.S)

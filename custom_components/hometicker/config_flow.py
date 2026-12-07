@@ -1,4 +1,4 @@
-"""Config flow for PiBarTicker."""
+"""Config flow for HomeTicker."""
 from __future__ import annotations
 
 import aiohttp
@@ -17,7 +17,7 @@ from homeassistant.helpers.selector import (
 from .const import CONF_DEVICES, CONF_SENSORS, CONF_URL, DEFAULT_NAME, DOMAIN
 
 
-class PiBarTickerConfigFlow(ConfigFlow, domain=DOMAIN):
+class HomeTickerConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     async def async_step_user(self, user_input=None):
@@ -53,10 +53,10 @@ class PiBarTickerConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
-        return PiBarTickerOptionsFlow(config_entry)
+        return HomeTickerOptionsFlow(config_entry)
 
 
-class PiBarTickerOptionsFlow(OptionsFlow):
+class HomeTickerOptionsFlow(OptionsFlow):
     def __init__(self, config_entry: ConfigEntry) -> None:
         self._config_entry = config_entry
 

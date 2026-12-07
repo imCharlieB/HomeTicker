@@ -231,7 +231,7 @@ export default function HADetail({ onBack }) {
       {loadingState === 'error' && <p className="ha-sensor-empty">Could not reach the backend to load sensor data.</p>}
       {loadingState === 'done' && pushedSensors.length === 0 && (
         <p className="ha-sensor-empty">
-          No sensors received yet. Open the PiBarTicker integration in Home Assistant, go to <strong>Configure</strong>, and select entities to mirror.
+          No sensors received yet. Open the HomeTicker integration in Home Assistant, go to <strong>Configure</strong>, and select entities to mirror.
         </p>
       )}
 
@@ -253,10 +253,10 @@ export default function HADetail({ onBack }) {
       <div className="ha-alert-example" style={{ marginTop: '1.5rem' }}>
         <div className="ha-alert-example-title">Alert automations</div>
         <div className="ha-alert-example-desc">
-          Use <code>pibarticker.notify</code> with a <code>key</code> and <code>ttl: 0</code> to show a persistent alert on the ticker.
-          Use <code>pibarticker.clear_alert</code> with the same key to dismiss it.
+          Use <code>hometicker.notify</code> with a <code>key</code> and <code>ttl: 0</code> to show a persistent alert on the ticker.
+          Use <code>hometicker.clear_alert</code> with the same key to dismiss it.
         </div>
-        <pre className="ha-alert-yaml">{`alias: PiBarTicker — Water Leak
+        <pre className="ha-alert-yaml">{`alias: HomeTicker — Water Leak
 trigger:
   - platform: state
     entity_id: binary_sensor.water_sensor
@@ -272,7 +272,7 @@ action:
           - condition: trigger
             id: wet
         sequence:
-          - service: pibarticker.notify
+          - service: hometicker.notify
             data:
               message: "Water detected!"
               level: critical
@@ -282,7 +282,7 @@ action:
           - condition: trigger
             id: dry
         sequence:
-          - service: pibarticker.clear_alert
+          - service: hometicker.clear_alert
             data:
               key: water_leak`}</pre>
       </div>

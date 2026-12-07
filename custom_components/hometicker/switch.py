@@ -1,4 +1,4 @@
-"""PiBarTicker display power switch."""
+"""HomeTicker display power switch."""
 from __future__ import annotations
 
 import logging
@@ -20,10 +20,10 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     data = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([PiBarTickerDisplaySwitch(entry, data["url"], data["session"])])
+    async_add_entities([HomeTickerDisplaySwitch(entry, data["url"], data["session"])])
 
 
-class PiBarTickerDisplaySwitch(SwitchEntity):
+class HomeTickerDisplaySwitch(SwitchEntity):
     _attr_has_entity_name = True
     _attr_name = "Display"
     _attr_icon = "mdi:monitor"
@@ -34,8 +34,8 @@ class PiBarTickerDisplaySwitch(SwitchEntity):
         self._attr_unique_id = f"{entry.entry_id}_display"
         self._attr_device_info = {
             "identifiers": {(DOMAIN, entry.entry_id)},
-            "name": "PiBarTicker",
-            "manufacturer": "PiBarTicker",
+            "name": "HomeTicker",
+            "manufacturer": "HomeTicker",
             "model": "Sports Ticker Display",
         }
         self._attr_is_on = True
@@ -50,7 +50,7 @@ class PiBarTickerDisplaySwitch(SwitchEntity):
                     data = await resp.json()
                     self._attr_is_on = bool(data.get("on", True))
         except Exception as exc:  # noqa: BLE001
-            _LOGGER.debug("PiBarTicker display poll failed: %s", exc)
+            _LOGGER.debug("HomeTicker display poll failed: %s", exc)
 
     async def async_turn_on(self, **kwargs) -> None:
         await self._set_power(True)
@@ -69,4 +69,4 @@ class PiBarTickerDisplaySwitch(SwitchEntity):
                     self._attr_is_on = on
                     self.async_write_ha_state()
         except Exception as exc:  # noqa: BLE001
-            _LOGGER.warning("PiBarTicker display set failed: %s", exc)
+            _LOGGER.warning("HomeTicker display set failed: %s", exc)

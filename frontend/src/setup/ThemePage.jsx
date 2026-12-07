@@ -104,7 +104,7 @@ export default function ThemePage() {
           <div className="page-toggle-row">
             <div>
               <div className="page-toggle-label">Ticker watermark</div>
-              <div className="page-toggle-desc">Show the PiBarTicker watermark faintly behind the ticker</div>
+              <div className="page-toggle-desc">Show the HomeTicker watermark faintly behind the ticker</div>
             </div>
             <label className="toggle-switch">
               <input type="checkbox"

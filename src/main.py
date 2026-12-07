@@ -1,5 +1,5 @@
 def main() -> None:
-    print("Hello from PiBarTicker")
+    print("Hello from HomeTicker")
 
 
 if __name__ == "__main__":

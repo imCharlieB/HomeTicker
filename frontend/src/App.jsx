@@ -298,8 +298,8 @@ function App() {
         <header className="topbar">
           <div className="topbar-brand">
             <img
-              src="/pibarticker-logo-transparent.png"
-              alt="PiBarTicker"
+              src="/hometicker-logo-transparent.png"
+              alt="HomeTicker"
               className="topbar-logo"
             />
           </div>

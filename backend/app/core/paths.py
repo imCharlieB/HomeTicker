@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,7 +19,10 @@ def project_root() -> Path:
 
 
 def get_runtime_paths() -> RuntimePaths:
-    root = project_root()
+    # DATA_DIR (set in Docker) holds config.json, runtime-cache, team-meta and logos;
+    # without it everything lives at the repo root as before.
+    data_dir = os.environ.get("DATA_DIR")
+    root = Path(data_dir) if data_dir else project_root()
     return RuntimePaths(
         root=root,
         config_file=root / "config.json",

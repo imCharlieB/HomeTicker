@@ -1,0 +1,15 @@
+services:
+  hometicker:
+    build: .
+    container_name: hometicker
+    ports:
+      - "8000:8000"
+    environment:
+      - DATA_DIR=/data
+      - TZ=${TZ:-America/Chicago}   # your timezone: decides which games count as "today"
+    volumes:
+      - hometicker_data:/data
+    restart: unless-stopped
+
+volumes:
+  hometicker_data:

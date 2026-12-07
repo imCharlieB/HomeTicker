@@ -1,6 +1,6 @@
 # Backend
 
-FastAPI backend scaffold for PiBarTicker.
+FastAPI backend scaffold for HomeTicker.
 
 ## Run
 

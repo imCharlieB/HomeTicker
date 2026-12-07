@@ -1,6 +1,6 @@
 """Product pictures for Home Assistant devices (a Bambu Lab printer, its AMS units) shown on the printer card.
 
-The pictures are NOT stored in the repository (they are the manufacturer's / retailer's photos): the first time one is asked for, the Pi
+The pictures are NOT stored in the repository (they are the manufacturer's / retailer's photos): the first time one is asked for, the server
 downloads it once and keeps it in the runtime cache, so after that it works offline.
 """
 import re

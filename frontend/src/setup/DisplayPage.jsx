@@ -1,6 +1,5 @@
-import { useState } from 'react'
 import { useAppContext } from '../AppContext'
-import { parseList, listToText, computeDisplayErrors } from './helpers'
+import { computeDisplayErrors } from './helpers'
 
 export default function DisplayPage() {
   const { config, updateConfigSection, commitConfig } = useAppContext()
@@ -8,40 +7,17 @@ export default function DisplayPage() {
   function resetMonitor() {
     commitConfig(current => ({
       ...current,
-      monitor: { ...current.monitor, mode: 'single', swapOutputs: false, width: 0, height: 0 },
+      monitor: { ...current.monitor, mode: 'single', width: 0, height: 0 },
     }))
   }
   const displayErrors = computeDisplayErrors(config)
-  const [detecting, setDetecting] = useState(false)
-  const [detectError, setDetectError] = useState(null)
-
-  async function detectResolution() {
-    setDetecting(true)
-    setDetectError(null)
-    try {
-      const res = await fetch('/api/v1/display/resolution')
-      const data = await res.json()
-      if (data.detected) {
-        const mode = (data.outputs?.length ?? 1) >= 2 ? 'dual' : 'single'
-        updateConfigSection('monitor', 'mode', mode)
-        updateConfigSection('monitor', 'width', data.width)
-        updateConfigSection('monitor', 'height', data.height)
-      } else {
-        setDetectError('Could not detect display — run this on the Pi, or enter width and height manually.')
-      }
-    } catch {
-      setDetectError('Detection failed — check the Pi backend.')
-    } finally {
-      setDetecting(false)
-    }
-  }
 
   return (
     <article className="page-card">
       <div className="section-heading">
         <div>
           <p className="section-kicker">Display</p>
-          <h2>Monitor and kiosk settings</h2>
+          <h2>Monitor settings</h2>
         </div>
       </div>
 
@@ -56,48 +32,25 @@ export default function DisplayPage() {
         </label>
 
         <label className="field">
-          <span>Kiosk startup</span>
-          <select value={config.kiosk.autoStart} onChange={(event) => updateConfigSection('kiosk', 'autoStart', event.target.value)}>
-            <option value="autostart">Autostart</option>
-            <option value="disabled">Disabled</option>
-          </select>
-        </label>
-
-        {config.monitor.mode === 'dual' ? (
-          <label className="field">
-            <span>Swap outputs</span>
-            <select value={config.monitor.swapOutputs ? 'true' : 'false'} onChange={(event) => updateConfigSection('monitor', 'swapOutputs', event.target.value === 'true')}>
-              <option value="false">Default order</option>
-              <option value="true">Swapped (flip left/right)</option>
-            </select>
-            <small className="field-help">Toggle if the ticker scrolls backward — swaps which physical monitor is treated as "left".</small>
-          </label>
-        ) : null}
-
-        <label className="field">
           <span>{config.monitor.mode === 'dual' ? 'Width (per monitor)' : 'Width'}</span>
           <input type="number" value={config.monitor.width} onChange={(event) => updateConfigSection('monitor', 'width', Number(event.target.value))} />
           {displayErrors.width ? <small className="field-error">{displayErrors.width}</small> : null}
           {config.monitor.mode === 'dual' ? <small className="field-help">Total span: {config.monitor.width * 2}px</small> : null}
-          <small className="field-help">Set to 0 to auto-detect from the display at boot. Otherwise sets the xrandr display width on Pi.</small>
+          <small className="field-help">Width of the ticker layout in pixels. Set to 0 to use the display's own screen width.</small>
         </label>
 
         <label className="field">
           <span>Height</span>
           <input type="number" value={config.monitor.height} onChange={(event) => updateConfigSection('monitor', 'height', Number(event.target.value))} />
           {displayErrors.height ? <small className="field-error">{displayErrors.height}</small> : null}
-          <small className="field-help">Set to 0 to auto-detect from the display at boot. Otherwise controls the Chromium window height (bar height).</small>
+          <small className="field-help">Height of the ticker bar in pixels. Set to 0 to use the browser window height.</small>
         </label>
 
         <div className="field field-full" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <button type="button" className="button-secondary" onClick={detectResolution} disabled={detecting}>
-            {detecting ? 'Detecting…' : 'Detect resolution'}
-          </button>
           <button type="button" className="button-secondary" onClick={resetMonitor}>
             Reset to defaults
           </button>
-          {detectError ? <small className="field-error" style={{ width: '100%' }}>{detectError}</small> : null}
-          <small className="field-help" style={{ width: '100%' }}>Reads the active display resolution from xrandr on the Pi and populates the fields above. Reset clears mode back to single — width and height are left as-is since they depend on your hardware.</small>
+          <small className="field-help" style={{ width: '100%' }}>Reset clears mode back to single and sets width and height to 0.</small>
         </div>
 
         <div className="field field-full" style={{ marginTop: '0.5rem' }}>
@@ -177,13 +130,6 @@ export default function DisplayPage() {
           )
         })()}
 
-        <label className="field field-full">
-          <span>Chromium flags</span>
-          <textarea rows="6" value={listToText(config.kiosk.chromiumFlags)} onChange={(event) => updateConfigSection('kiosk', 'chromiumFlags', parseList(event.target.value))} />
-          <small className="field-help" style={{ marginTop: '4px', display: 'block' }}>
-            Flags passed to Chromium when launching kiosk mode. Recommended Pi flags are included by default for smooth scrolling and no scrollbars.
-          </small>
-        </label>
       </div>
     </article>
   )

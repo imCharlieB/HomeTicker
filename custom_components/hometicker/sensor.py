@@ -1,4 +1,4 @@
-"""PiBarTicker mirrored sensor entities — shows configured entities on the device page."""
+"""HomeTicker mirrored sensor entities — shows configured entities on the device page."""
 from __future__ import annotations
 
 import logging
@@ -22,12 +22,12 @@ async def async_setup_entry(
 ) -> None:
     entity_ids: list[str] = entry.options.get(CONF_SENSORS, [])
     async_add_entities(
-        [PiBarTickerMirroredSensor(hass, entry, eid) for eid in entity_ids],
+        [HomeTickerMirroredSensor(hass, entry, eid) for eid in entity_ids],
         update_before_add=False,
     )
 
 
-class PiBarTickerMirroredSensor(SensorEntity):
+class HomeTickerMirroredSensor(SensorEntity):
     _attr_should_poll = False
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
@@ -36,7 +36,7 @@ class PiBarTickerMirroredSensor(SensorEntity):
     ) -> None:
         self._source_id = source_entity_id
         self._attr_unique_id = f"{entry.entry_id}_{source_entity_id}"
-        # Link to the existing PiBarTicker device without redefining it
+        # Link to the existing HomeTicker device without redefining it
         self._attr_device_info = {"identifiers": {(DOMAIN, entry.entry_id)}}
 
         state = hass.states.get(source_entity_id)

@@ -12,30 +12,6 @@ export { harvestRacingEntities, harvestPlayers } from './api/espnApi'
 
 // ── Internal config helpers ──────────────────────────────────────────────────
 
-const RECOMMENDED_PI_FLAGS = [
-  '--noerrdialogs',
-  '--disable-infobars',
-  '--force-device-scale-factor=1',
-  '--enable-gpu-rasterization',
-  '--enable-zero-copy',
-  '--ignore-gpu-blocklist',
-  '--disable-smooth-scrolling',
-  '--overscroll-history-navigation=0',
-  '--disable-translate',
-  '--disable-features=TranslateUI',
-  '--enable-features=OverlayScrollbar,VaapiVideoDecoder',
-  '--disable-webgpu',
-  '--disable-session-crashed-bubble',
-  '--check-for-update-interval=31536000',
-]
-
-function addRecommendedPiFlags(currentFlags) {
-  const existing = Array.isArray(currentFlags) ? currentFlags.map((f) => String(f).trim()) : []
-  const toAdd = RECOMMENDED_PI_FLAGS.filter((flag) => !existing.includes(flag))
-  if (toAdd.length === 0) return existing
-  return [...existing, ...toAdd]
-}
-
 const EDITABLE_PAGE_SEQUENCE = ['display', 'theme', 'ticker']
 
 // ── Context ──────────────────────────────────────────────────────────────────
@@ -127,23 +103,9 @@ export function AppContextProvider({ children }) {
 
   // ── Config load ─────────────────────────────────────────────────────────
   async function applyLoadedConfig(payload) {
-    const currentFlags = Array.isArray(payload?.kiosk?.chromiumFlags) ? payload.kiosk.chromiumFlags : []
-    const mergedFlags = addRecommendedPiFlags(currentFlags)
-    if (mergedFlags.length !== currentFlags.length) {
-      const updatedPayload = { ...payload, kiosk: { ...payload.kiosk, chromiumFlags: mergedFlags } }
-      setConfig(updatedPayload)
-      setSavedConfig(updatedPayload)
-      configRef.current = updatedPayload
-      fetch('/api/v1/config', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updatedPayload),
-      }).catch(() => {})
-    } else {
-      setConfig(payload)
-      setSavedConfig(payload)
-      configRef.current = payload
-    }
+    setConfig(payload)
+    setSavedConfig(payload)
+    configRef.current = payload
   }
 
   useEffect(() => {
@@ -167,13 +129,12 @@ export function AppContextProvider({ children }) {
 
   // ── Config change detection: reload the ticker page when setup saves ──────
   // BroadcastChannel handles same-browser (instant); polling handles cross-device
-  // (laptop setup → Pi kiosk on different browser/origin). Both just do a full
-  // page reload — cleaner than in-place state surgery and matches how the Pi
-  // launch-kiosk.sh while-loop expects the kiosk to restart.
+  // (laptop setup → display device on a different browser). Both just do a full
+  // page reload — cleaner than in-place state surgery.
   useEffect(() => {
     if (!isTickerRuntime) return
     try {
-      const channel = new BroadcastChannel('pibarticker-config')
+      const channel = new BroadcastChannel('hometicker-config')
       channel.onmessage = (e) => {
         if (e.data?.type === 'config-updated') window.location.reload()
       }
@@ -407,14 +368,11 @@ export function AppContextProvider({ children }) {
       })
 
       try {
-        const bc = new BroadcastChannel('pibarticker-config')
+        const bc = new BroadcastChannel('hometicker-config')
         bc.postMessage({ type: 'config-updated' })
         bc.close()
       } catch (_) { /* ignore in envs without BroadcastChannel */ }
 
-      // On Pi: kill Chromium so the while-true loop restarts it with fresh config.
-      // Fire-and-forget — only works on the Pi, silently ignored elsewhere.
-      fetch('/api/v1/kiosk/restart', { method: 'POST' }).catch(() => {})
     } catch (saveError) {
       setError(saveError.message)
     }
@@ -567,7 +525,7 @@ export function AppContextProvider({ children }) {
       if (fromTeam) return fromTeam
     }
 
-    return '/pibarticker-logo-transparent.png'
+    return '/hometicker-logo-transparent.png'
   }, [
     config?.theme?.tickerWatermarkEnabled,
     config?.theme?.teamTheme?.enabled,

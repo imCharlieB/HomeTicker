@@ -1,9 +1,9 @@
 {
-  "domain": "pibarticker",
-  "name": "PiBarTicker",
+  "domain": "hometicker",
+  "name": "HomeTicker",
   "version": "1.2.1",
   "config_flow": true,
-  "documentation": "https://github.com/charlie/PiBarTicker",
+  "documentation": "https://github.com/imCharlieB/HomeTicker",
   "iot_class": "local_polling",
   "requirements": [],
   "dependencies": [],

@@ -1,6 +1,6 @@
 notify:
   name: Send alert
-  description: Send an alert message to the PiBarTicker display.
+  description: Send an alert message to the HomeTicker display.
   fields:
     message:
       name: Message
