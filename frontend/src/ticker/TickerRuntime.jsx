@@ -547,18 +547,27 @@ function TickerRuntime({
   // wide watermark images to cluster together regardless of count.
   let watermarkPositions = 'center'
   let watermarkImages = 'none'
+  let watermarkSizeCss = watermarkSize
   if (watermarkUrl) {
     const url = `url(${watermarkUrl})`
     const desiredCount = Math.max(1, sportsBoard?.watermarkCount ?? 2)
     // background-size is "auto <sizePercent>%" — height is sizePercent% of container height,
     // width scales automatically by aspect ratio. Subtract half the rendered width so each
     // copy is centered in its section rather than left-edge-aligned.
-    const renderedH = containerHeight * (parseFloat(watermarkSize) / 100)
-    const renderedW = renderedH * watermarkImageRatio
+    let renderedH = containerHeight * (parseFloat(watermarkSize) / 100)
+    let renderedW = renderedH * watermarkImageRatio
     // Cap count to however many copies actually fit without overlapping.
     const maxFit = renderedW > 0 ? Math.max(1, Math.floor(containerWidth / renderedW)) : desiredCount
     const count = Math.min(desiredCount, maxFit)
     const sectionW = containerWidth / count
+    // A wide logo with no padding (e.g. the HomeTicker wordmark) can be wider than its section at that height:
+    // shrink it to 90% of the section width so it is never cut off at the edges.
+    const maxW = sectionW * 0.9
+    if (renderedW > maxW && watermarkImageRatio > 0) {
+      renderedW = maxW
+      renderedH = maxW / watermarkImageRatio
+      watermarkSizeCss = `${Math.round(renderedH)}px`
+    }
     const positions = Array.from({ length: count }, (_, i) => {
       const sectionCenter = sectionW * (i + 0.5)
       return `${Math.round(sectionCenter - renderedW / 2)}px center`
@@ -568,7 +577,7 @@ function TickerRuntime({
   }
 
   return (
-    <main ref={shellRef} className={`ticker-runtime-shell ${themeTokens.modeClass}`} style={{ ...shellStyle, '--ticker-watermark-size': watermarkSize }}>
+    <main ref={shellRef} className={`ticker-runtime-shell ${themeTokens.modeClass}`} style={{ ...shellStyle, '--ticker-watermark-size': watermarkSizeCss }}>
       <AlertOverlay />
       {!hasEnabledLeagues && !haSlotActive ? (
         <p className="ticker-runtime-empty">Enable at least one league.</p>
