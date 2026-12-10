@@ -26,6 +26,10 @@ ESPN_TO_CACHE_ID: dict[str, str] = {
 }
 
 
+# Folders inside logos/<league> that ship with the app: no sync can download them again, so clearing the cache keeps them
+SHIPPED_LOGO_DIRS: dict[str, set[str]] = {"f1": {"teams"}}
+
+
 def cache_id_for(league_id: str) -> str:
     return ESPN_TO_CACHE_ID.get(league_id, league_id)
 
@@ -252,6 +256,16 @@ class LogoStore:
         league_logos_dir = self.logos_root / league_key
         try:
             if league_logos_dir.exists() and league_logos_dir.is_dir():
-                shutil.rmtree(league_logos_dir)
+                keep = SHIPPED_LOGO_DIRS.get(league_key)
+                if not keep:
+                    shutil.rmtree(league_logos_dir)
+                else:
+                    for child in league_logos_dir.iterdir():
+                        if child.name in keep:
+                            continue
+                        if child.is_dir():
+                            shutil.rmtree(child)
+                        else:
+                            child.unlink()
         except Exception:
             pass  # best effort

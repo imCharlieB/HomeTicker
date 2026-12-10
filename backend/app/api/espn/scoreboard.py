@@ -1359,6 +1359,12 @@ def get_scoreboard(
                     _f1_points = _stored_points(_f1_rows)
                     _drows = (_f1_points.get("drivers") or [])[:8]
                     _trows = (_f1_points.get("constructors") or [])[:8]
+                    # The stored rows keep the image paths from the day they were pulled: look the files up again, so a logo or car that
+                    # was missing then shows now instead of staying blank until the next race.
+                    for _r in _trows:
+                        _sg = _ALIAS.get(_slug(_r.get("name")), _slug(_r.get("name")))
+                        _r["teamLogo"] = f"f1/teams/{_sg}_logo.webp" if (_f1_logos / "teams" / f"{_sg}_logo.webp").exists() else ""
+                        _r["carImage"] = f"f1/{_sg}_car.webp" if (_f1_logos / f"{_sg}_car.webp").exists() else ""
                     if _drows:
                         normalized_games.append({
                             "id": "f1-standings-drivers", "gameId": "f1-standings-drivers", "sport": "racing", "league": entry.league,

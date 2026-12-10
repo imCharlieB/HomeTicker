@@ -130,3 +130,13 @@ def test_get_logo_path_returns_path_object():
     assert isinstance(path, Path)
     assert path.name == "BUF-2_dark.png"
     assert "nfl" in str(path).lower()
+
+
+def test_clearing_f1_keeps_the_team_logos_that_ship_with_the_app(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    f1 = tmp_path / "logos" / "f1"
+    for rel in ("teams/ferrari_logo.webp", "circuits/monza.webp", "ferrari_car.webp"):
+        (f1 / rel).parent.mkdir(parents=True, exist_ok=True)
+        (f1 / rel).write_bytes(b"x")
+    LogoStore().clear_league_cache("f1")
+    assert [p.name for p in f1.rglob("*") if p.is_file()] == ["ferrari_logo.webp"]
