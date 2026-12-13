@@ -413,6 +413,15 @@ function TickerRuntime({
     }
     return true
   }
+  // At hand-over, check the strip's real width: cards can get wider after the pass was timed (fonts finishing, images). If the last card is not
+  // where it should be yet, keep this pass running a little longer instead of letting the next league slide in under it.
+  const notClearYet = (run) => {
+    const track = trackRef.current
+    const x = currentX(track)
+    if (!track || !Number.isFinite(x)) return false
+    const limit = run.continuous ? containerWidthRef.current - run.gap : 0
+    return x + track.scrollWidth > limit + 4
+  }
   const sameRun = (run, kind, speed, gap) => Boolean(
     run && run.kind === kind && !run.advanced && run.cycle === handoffCycle && run.speed === speed && run.gap === gap && animRef.current,
   )
@@ -476,6 +485,7 @@ function TickerRuntime({
     run.prefetch = () => { run.prefetched = true; onPrefetchNextRef.current?.() }
     const doHaAdvance = () => {
       if (run.advanced) return
+      if (notClearYet(run) && extendRun(run)) return
       run.advanced = true
       if (backupTimerRef.current) { clearTimeout(backupTimerRef.current); backupTimerRef.current = null }
       if (continuous) { launchGhost(windowRef.current, trackRef.current, speed); handoffAtRef.current = Date.now(); setHandoffCycle((c) => c + 1) }
@@ -542,6 +552,7 @@ function TickerRuntime({
     run.prefetch = () => { run.prefetched = true; onPrefetchNextRef.current?.() }
     const doAdvance = () => {
       if (run.advanced || currentSlotLeagueIdRef.current !== leagueId) return
+      if (notClearYet(run) && extendRun(run)) return
       run.advanced = true
       if (backupTimerRef.current) { clearTimeout(backupTimerRef.current); backupTimerRef.current = null }
       if (continuous) { launchGhost(windowRef.current, trackRef.current, speed); handoffAtRef.current = Date.now(); setHandoffCycle((c) => c + 1) }
