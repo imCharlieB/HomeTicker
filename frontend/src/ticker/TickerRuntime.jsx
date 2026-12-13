@@ -304,10 +304,15 @@ function startScrollTransition(track, startX, endX, dur, onFinish) {
 
 // Continuous mode: the strip on screen is copied into a "ghost" that keeps sliding off to the left at the same speed, so the real track can
 // already start the next slot right behind it (no empty board between leagues). The copy is plain DOM; it removes itself once it is off screen.
-function launchGhost(windowEl, track, speed) {
+function currentX(track) {
   const Matrix = window.DOMMatrixReadOnly || window.WebKitCSSMatrix
-  if (!windowEl || !track || !Matrix) return
-  const x = new Matrix(getComputedStyle(track).transform).m41
+  if (!track || !Matrix) return NaN
+  return new Matrix(getComputedStyle(track).transform).m41
+}
+
+function launchGhost(windowEl, track, speed) {
+  if (!windowEl || !track) return
+  const x = currentX(track)
   const width = track.scrollWidth
   if (!Number.isFinite(x) || width < 10 || x <= -width) return
   const ghost = track.cloneNode(true)
@@ -387,6 +392,30 @@ function TickerRuntime({
   const continuous = sportsBoard?.continuousScroll !== false
   const [handoffCycle, setHandoffCycle] = useState(0)
   const handoffAtRef = useRef(0)
+  // The pass that is on screen now. When its cards change mid-pass (news or fresh games arriving, the HA cards growing) the scroll is
+  // extended from where it is instead of restarting from the right edge, which was a visible jump.
+  const runRef = useRef(null)
+  const extendRun = (run) => {
+    const track = trackRef.current
+    const x = currentX(track)
+    const width = track ? track.scrollWidth : 0
+    if (!Number.isFinite(x) || width < 10) return false
+    if (animRef.current) animRef.current.cancel()
+    animRef.current = startScrollTransition(track, x, -width, Math.max(50, Math.round((x + width) / run.speed * 1000)), run.doAdvance)
+    if (backupTimerRef.current) clearTimeout(backupTimerRef.current)
+    const handMs = run.continuous
+      ? Math.max(0, Math.round((x + width + run.gap - containerWidthRef.current) / run.speed * 1000))
+      : Math.round((x + width) / run.speed * 1000) + 2000
+    backupTimerRef.current = setTimeout(run.doAdvance, handMs)
+    if (!run.prefetched) {
+      if (prefetchTimerRef.current) clearTimeout(prefetchTimerRef.current)
+      prefetchTimerRef.current = setTimeout(run.prefetch, Math.max(0, handMs - PREFETCH_LEAD_MS))
+    }
+    return true
+  }
+  const sameRun = (run, kind, speed, gap) => Boolean(
+    run && run.kind === kind && !run.advanced && run.cycle === handoffCycle && run.speed === speed && run.gap === gap && animRef.current,
+  )
   const onHandoffCheckRef = useRef(onHandoffCheck)
   useEffect(() => { onHandoffCheckRef.current = onHandoffCheck }, [onHandoffCheck])
 
@@ -416,6 +445,11 @@ function TickerRuntime({
   // ── HA slot animation (separate effect — HA-only deps so sports dep changes don't restart it) ──
   useLayoutEffect(() => {
     if (!haSlotActive) return
+    if (sameRun(runRef.current, 'ha', sportsBoard?.scrollSpeed ?? 110, sportsBoard?.cardGap ?? 50) && extendRun(runRef.current)) {
+      haMeasuredRef.current = trackRef.current?.scrollWidth || haMeasuredRef.current
+      return
+    }
+    runRef.current = null
 
     if (animRef.current) { animRef.current.cancel(); animRef.current = null }
     if (backupTimerRef.current) { clearTimeout(backupTimerRef.current); backupTimerRef.current = null }
@@ -438,22 +472,32 @@ function TickerRuntime({
     const dur = Math.max(3000, Math.round(scrollDist / speed * 1000))
     // continuous: hand over when the last card is one card-gap in from the right edge
     const handDur = continuous ? Math.max(1500, Math.round((totalWidth + (sportsBoard?.cardGap ?? 50)) / speed * 1000)) : dur
-    let advanced = false
+    const run = { kind: 'ha', cycle: handoffCycle, speed, gap: sportsBoard?.cardGap ?? 50, continuous, advanced: false, prefetched: false }
+    run.prefetch = () => { run.prefetched = true; onPrefetchNextRef.current?.() }
     const doHaAdvance = () => {
-      if (advanced) return
-      advanced = true
+      if (run.advanced) return
+      run.advanced = true
       if (backupTimerRef.current) { clearTimeout(backupTimerRef.current); backupTimerRef.current = null }
       if (continuous) { launchGhost(windowRef.current, trackRef.current, speed); handoffAtRef.current = Date.now(); setHandoffCycle((c) => c + 1) }
       onAdvanceRef.current()
     }
+    run.doAdvance = doHaAdvance
+    runRef.current = run
     animRef.current = startScrollTransition(track, startX, endX, dur, doHaAdvance)
     backupTimerRef.current = setTimeout(doHaAdvance, continuous ? handDur : dur + 2000)
-    prefetchTimerRef.current = setTimeout(() => onPrefetchNextRef.current?.(), Math.max(handDur * 0.5, handDur - PREFETCH_LEAD_MS))
+    prefetchTimerRef.current = setTimeout(run.prefetch, Math.max(handDur * 0.5, handDur - PREFETCH_LEAD_MS))
   }, [haSlotActive, haTrackWidth, haRotateMs, sportsBoard?.scrollSpeed, handoffCycle]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Sports animation ──────────────────────────────────────────────────────
   useLayoutEffect(() => {
     if (haSlotActive) return  // HA effect owns the track when active
+    const runNow = runRef.current
+    if (
+      sameRun(runNow, 'sports', sportsBoard?.scrollSpeed ?? 110, sportsBoard?.cardGap ?? 50)
+      && runNow.leagueId === displayLeague?.id && runNow.session === sessionKey && runNow.boardWidth === boardWidth
+      && initialPreFetchesComplete && games.length > 0 && extendRun(runNow)
+    ) return
+    runRef.current = null
 
     if (animRef.current) { animRef.current.cancel(); animRef.current = null }
     if (backupTimerRef.current) { clearTimeout(backupTimerRef.current); backupTimerRef.current = null }
@@ -494,10 +538,11 @@ function TickerRuntime({
 
     // continuous: hand over when the last card is one card-gap in from the right edge (the ghost carries the rest off screen)
     const handDur = continuous ? Math.max(1500, Math.round((totalWidth + cardGap) / speed * 1000)) : dur
-    let advanced = false
+    const run = { kind: 'sports', leagueId, session: sessionKey, boardWidth, cycle: handoffCycle, speed, gap: cardGap, continuous, advanced: false, prefetched: false }
+    run.prefetch = () => { run.prefetched = true; onPrefetchNextRef.current?.() }
     const doAdvance = () => {
-      if (advanced || currentSlotLeagueIdRef.current !== leagueId) return
-      advanced = true
+      if (run.advanced || currentSlotLeagueIdRef.current !== leagueId) return
+      run.advanced = true
       if (backupTimerRef.current) { clearTimeout(backupTimerRef.current); backupTimerRef.current = null }
       if (continuous) { launchGhost(windowRef.current, trackRef.current, speed); handoffAtRef.current = Date.now(); setHandoffCycle((c) => c + 1) }
       onAdvanceRef.current()
@@ -505,9 +550,11 @@ function TickerRuntime({
       setTimeout(() => onHandoffCheckRef.current(), 900)
     }
 
+    run.doAdvance = doAdvance
+    runRef.current = run
     animRef.current = startScrollTransition(track, startX, endX, dur, doAdvance)
     backupTimerRef.current = setTimeout(doAdvance, continuous ? handDur : dur + 2000)
-    prefetchTimerRef.current = setTimeout(() => onPrefetchNextRef.current?.(), Math.max(handDur * 0.5, handDur - PREFETCH_LEAD_MS))
+    prefetchTimerRef.current = setTimeout(run.prefetch, Math.max(handDur * 0.5, handDur - PREFETCH_LEAD_MS))
 
     setTimeout(() => onHandoffCheckRef.current(), 600)
   }, [displayLeague?.id, games.length, sessionKey, initialPreFetchesComplete, boardWidth, sportsBoard?.scrollSpeed, sportsBoard?.cardGap, handoffCycle]) // eslint-disable-line react-hooks/exhaustive-deps

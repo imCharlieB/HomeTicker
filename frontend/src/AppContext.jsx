@@ -721,6 +721,7 @@ export function AppContextProvider({ children }) {
       if (slot?.type !== 'league') continue
       prefetchedLeagueIdRef.current = slot.league.id
       refreshRuntimeLeaguePayload(slot.league).catch(() => null)
+      refreshLeagueNews(slot.league)  // with the games, so the news cards are there when the league starts scrolling (not added mid-pass)
       return
     }
   }
@@ -796,7 +797,7 @@ export function AppContextProvider({ children }) {
 
     setStableGoodGamesByLeagueId({})
     const preFetchPromises = runtimeLeagues.map((league) =>
-      refreshRuntimeLeaguePayload(league).catch(() => null),
+      Promise.all([refreshRuntimeLeaguePayload(league).catch(() => null), refreshLeagueNews(league)]),
     )
     Promise.all(preFetchPromises).then(() => {
       setInitialPreFetchesComplete(true)
@@ -874,8 +875,10 @@ export function AppContextProvider({ children }) {
     if (!isTickerRuntime || !runtimeDisplayLeague) return
     // already loaded a few seconds ago by prefetchNextRuntimeLeague -> do not fetch it a second time on screen
     if (prefetchedLeagueIdRef.current === runtimeDisplayLeague.id) prefetchedLeagueIdRef.current = ''
-    else refreshRuntimeLeaguePayload(runtimeDisplayLeague)
-    refreshLeagueNews(runtimeDisplayLeague)
+    else {
+      refreshRuntimeLeaguePayload(runtimeDisplayLeague)
+      refreshLeagueNews(runtimeDisplayLeague)
+    }
     if (!leagueLogoMetaById[runtimeDisplayLeague.id]) {
       loadLeagueLogoMeta(runtimeDisplayLeague.id)
     }
