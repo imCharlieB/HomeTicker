@@ -302,6 +302,26 @@ function startScrollTransition(track, startX, endX, dur, onFinish) {
   }
 }
 
+// Continuous mode: the strip on screen is copied into a "ghost" that keeps sliding off to the left at the same speed, so the real track can
+// already start the next slot right behind it (no empty board between leagues). The copy is plain DOM; it removes itself once it is off screen.
+function launchGhost(windowEl, track, speed) {
+  const Matrix = window.DOMMatrixReadOnly || window.WebKitCSSMatrix
+  if (!windowEl || !track || !Matrix) return
+  const x = new Matrix(getComputedStyle(track).transform).m41
+  const width = track.scrollWidth
+  if (!Number.isFinite(x) || width < 10 || x <= -width) return
+  const ghost = track.cloneNode(true)
+  ghost.removeAttribute('role')
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.classList.add('ticker-runtime-ghost')
+  windowEl.appendChild(ghost)
+  const dur = Math.max(50, Math.round((x + width) / speed * 1000))
+  let gone = false
+  const remove = () => { if (!gone) { gone = true; ghost.remove() } }
+  startScrollTransition(ghost, x, -width, dur, remove)
+  setTimeout(remove, dur + 2000)
+}
+
 // ── TickerRuntime ────────────────────────────────────────────────────────────
 
 function TickerRuntime({
@@ -364,6 +384,9 @@ function TickerRuntime({
   const onPrefetchNextRef = useRef(onPrefetchNext)
   useEffect(() => { onPrefetchNextRef.current = onPrefetchNext }, [onPrefetchNext])
   const prefetchTimerRef = useRef(null)
+  const continuous = sportsBoard?.continuousScroll !== false
+  const [handoffCycle, setHandoffCycle] = useState(0)
+  const handoffAtRef = useRef(0)
   const onHandoffCheckRef = useRef(onHandoffCheck)
   useEffect(() => { onHandoffCheckRef.current = onHandoffCheck }, [onHandoffCheck])
 
@@ -413,14 +436,20 @@ function TickerRuntime({
     const endX = -totalWidth
     const scrollDist = startX - endX
     const dur = Math.max(3000, Math.round(scrollDist / speed * 1000))
+    // continuous: hand over when the last card is one card-gap in from the right edge
+    const handDur = continuous ? Math.max(1500, Math.round((totalWidth + (sportsBoard?.cardGap ?? 50)) / speed * 1000)) : dur
+    let advanced = false
     const doHaAdvance = () => {
+      if (advanced) return
+      advanced = true
       if (backupTimerRef.current) { clearTimeout(backupTimerRef.current); backupTimerRef.current = null }
+      if (continuous) { launchGhost(windowRef.current, trackRef.current, speed); handoffAtRef.current = Date.now(); setHandoffCycle((c) => c + 1) }
       onAdvanceRef.current()
     }
     animRef.current = startScrollTransition(track, startX, endX, dur, doHaAdvance)
-    backupTimerRef.current = setTimeout(doHaAdvance, dur + 2000)
-    prefetchTimerRef.current = setTimeout(() => onPrefetchNextRef.current?.(), Math.max(dur * 0.5, dur - PREFETCH_LEAD_MS))
-  }, [haSlotActive, haTrackWidth, haRotateMs, sportsBoard?.scrollSpeed]) // eslint-disable-line react-hooks/exhaustive-deps
+    backupTimerRef.current = setTimeout(doHaAdvance, continuous ? handDur : dur + 2000)
+    prefetchTimerRef.current = setTimeout(() => onPrefetchNextRef.current?.(), Math.max(handDur * 0.5, handDur - PREFETCH_LEAD_MS))
+  }, [haSlotActive, haTrackWidth, haRotateMs, sportsBoard?.scrollSpeed, handoffCycle]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Sports animation ──────────────────────────────────────────────────────
   useLayoutEffect(() => {
@@ -463,20 +492,25 @@ function TickerRuntime({
     scrolledThisSlotRef.current = 0
     handoffGraceRef.current = Date.now() + 400
 
+    // continuous: hand over when the last card is one card-gap in from the right edge (the ghost carries the rest off screen)
+    const handDur = continuous ? Math.max(1500, Math.round((totalWidth + cardGap) / speed * 1000)) : dur
+    let advanced = false
     const doAdvance = () => {
-      if (currentSlotLeagueIdRef.current !== leagueId) return
+      if (advanced || currentSlotLeagueIdRef.current !== leagueId) return
+      advanced = true
       if (backupTimerRef.current) { clearTimeout(backupTimerRef.current); backupTimerRef.current = null }
+      if (continuous) { launchGhost(windowRef.current, trackRef.current, speed); handoffAtRef.current = Date.now(); setHandoffCycle((c) => c + 1) }
       onAdvanceRef.current()
       handoffGraceRef.current = Date.now() + 800
       setTimeout(() => onHandoffCheckRef.current(), 900)
     }
 
     animRef.current = startScrollTransition(track, startX, endX, dur, doAdvance)
-    backupTimerRef.current = setTimeout(doAdvance, dur + 2000)
-    prefetchTimerRef.current = setTimeout(() => onPrefetchNextRef.current?.(), Math.max(dur * 0.5, dur - PREFETCH_LEAD_MS))
+    backupTimerRef.current = setTimeout(doAdvance, continuous ? handDur : dur + 2000)
+    prefetchTimerRef.current = setTimeout(() => onPrefetchNextRef.current?.(), Math.max(handDur * 0.5, handDur - PREFETCH_LEAD_MS))
 
     setTimeout(() => onHandoffCheckRef.current(), 600)
-  }, [displayLeague?.id, games.length, sessionKey, initialPreFetchesComplete, boardWidth, sportsBoard?.scrollSpeed, sportsBoard?.cardGap]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [displayLeague?.id, games.length, sessionKey, initialPreFetchesComplete, boardWidth, sportsBoard?.scrollSpeed, sportsBoard?.cardGap, handoffCycle]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Image preload + reveal ────────────────────────────────────────────────
   // Animation is already running; we just need to make the track visible once
@@ -541,6 +575,27 @@ function TickerRuntime({
   const hasEnabledLeagues = leagues.length > 0
 
   const brandLogoUrl = resolveLeagueLogo(brandLeague, payloadByLeagueId[brandLeague?.id])
+
+  // Continuous mode: the league box in the corner switches when the new league's first card reaches it (it enters at the right edge while
+  // the old league is still passing the box), not the moment the slot changes.
+  const liveBrand = {
+    ha: Boolean(haSlotActive),
+    name: typeof renderLeague === 'string' ? renderLeague : (renderLeague?.name || renderLeague?.id || ''),
+    id: brandLeague?.id,
+    logo: brandLogoUrl,
+  }
+  const [shownBrand, setShownBrand] = useState(liveBrand)
+  const brandKey = `${liveBrand.ha}|${liveBrand.id}|${liveBrand.name}|${liveBrand.logo}`
+  useEffect(() => {
+    const next = liveBrand
+    if (!continuous || Date.now() - handoffAtRef.current > 3000) { setShownBrand(next); return undefined }
+    const shell = shellRef.current
+    const box = shell?.querySelector('.ticker-runtime-lower')
+    const boxRight = box && shell ? box.getBoundingClientRect().right - shell.getBoundingClientRect().left : 0
+    const speed = sportsBoard?.scrollSpeed ?? 110
+    const timer = setTimeout(() => setShownBrand(next), Math.max(0, (containerWidthRef.current - boxRight) / speed * 1000))
+    return () => clearTimeout(timer)
+  }, [brandKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Divide the container into equal sections and center one copy in each section.
   // Pixel positions avoid the CSS percentage-of-remaining-space math that causes
@@ -639,7 +694,7 @@ function TickerRuntime({
           <SensorCornerWidgets haSensors={haSensors} sensorValues={sensorValues} />
         </section>
       )}
-      <LowerThird clockFormat={config?.theme?.clockFormat ?? '12h'} haSlotActive={haSlotActive} leagueName={typeof renderLeague === 'string' ? renderLeague : (renderLeague?.name || renderLeague?.id || '')} leagueId={brandLeague?.id} leagueLogo={brandLogoUrl} />
+      <LowerThird clockFormat={config?.theme?.clockFormat ?? '12h'} haSlotActive={shownBrand.ha} leagueName={shownBrand.name} leagueId={shownBrand.id} leagueLogo={shownBrand.logo} />
     </main>
   )
 }

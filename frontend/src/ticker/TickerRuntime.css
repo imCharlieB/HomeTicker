@@ -1487,3 +1487,7 @@
    contents, so the printer card can end up a few dozen px wider than the track's own width: that overhang (the end of the AMS header, "29%") was
    being cut off. Each card clips itself (overflow hidden), so the track does not have to. */
 .ticker-runtime-track.ha-track { contain: layout style; }
+
+/* Continuous mode: the copy of the outgoing league that slides off while the next league follows behind it */
+.ticker-runtime-marquee-window { position: relative; }
+.ticker-runtime-ghost { position: absolute; top: 0; left: 0; height: 100%; pointer-events: none; }

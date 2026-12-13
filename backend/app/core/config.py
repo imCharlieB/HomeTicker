@@ -98,6 +98,7 @@ class SportsBoardConfig(AppBaseModel):
     skipIfEmpty: bool = False
     scrollSpeed: int = 110   # px/s — how fast cards scroll across the display
     cardGap: int = 50        # px — gap between game cards
+    continuousScroll: bool = True  # the next league follows right behind the last card instead of waiting for an empty board
     watermarkCount: int = 2  # how many watermark copies to tile across the display (1, 2, or 4)
     leagues: list[LeagueConfig] = Field(default_factory=list)
 

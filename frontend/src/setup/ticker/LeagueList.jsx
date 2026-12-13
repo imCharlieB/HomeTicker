@@ -252,6 +252,17 @@ export default function LeagueList({ sportsBoard, onSelectLeague, onSelectHA }) 
               />
             </label>
             <label className="field">
+              <span>Between leagues</span>
+              <select
+                value={sportsBoard.continuousScroll === false ? 'wait' : 'continuous'}
+                onChange={(event) => updateBoard('sports', { continuousScroll: event.target.value === 'continuous' })}
+              >
+                <option value="continuous">Continuous — next league follows right behind</option>
+                <option value="wait">Wait for the last card to leave the screen</option>
+              </select>
+              <small className="field-help">Continuous starts the next league one card gap behind the last card, so the board never goes empty.</small>
+            </label>
+            <label className="field">
               <span>Card gap (px)</span>
               <input
                 type="number"
