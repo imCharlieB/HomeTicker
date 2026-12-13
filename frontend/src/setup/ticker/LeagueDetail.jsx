@@ -307,6 +307,21 @@ export default function LeagueDetail({
               </div>
             )}
 
+            {(leagueApiParams.league || '') === 'college-football' && !isBoardLeague && (
+              <div className="ld-seg-control">
+                <span className="ld-seg-label">Bowl season</span>
+                <div className="seg-pill">
+                  {[[false,'All bowls'],[true,'Playoff games only']].map(([val, label]) => (
+                    <button key={label} type="button"
+                      className={`seg-pill-btn${Boolean(selectedTickerLeague.playoffOnly) === val ? ' is-active' : ''}`}
+                      onClick={() => updateLeague(selectedTickerLeagueIndex, 'playoffOnly', val)}
+                    >{label}</button>
+                  ))}
+                </div>
+                <small className="ld-seg-help">The College Football Playoff bracket and the playoff games always play first. Playoff games only leaves out the other bowls.</small>
+              </div>
+            )}
+
           </div>
 
           {/* Card & Feed toggles */}

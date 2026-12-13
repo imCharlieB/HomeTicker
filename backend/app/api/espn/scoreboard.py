@@ -13,6 +13,7 @@ from .teams import standings_stats_by_team
 from ...core.football_drive import drive_start_from_summary, win_probability_from_summary
 from ...core.soccer_live import last_page, latest_ball_position
 from ...core.points_store import counted_after_pull, load_points, points_due, save_points
+from ...core.cfp_bracket import build_bracket, is_playoff, playoff_round, playoff_seeds
 from ...core.poll_store import headline_from_stored, load_polls, merge_polls, parse_polls, polls_due, save_polls, touch_checked
 from ...core.team_results import (
     load_results,
@@ -387,6 +388,7 @@ def get_scoreboard(
     rankings_poll: str = Query("auto", description="Which stored poll the college cards show: auto, AP, COACHES or CFP."),
     rankings_limit: int | None = Query(None, ge=1, le=100, description="Only show games with a team ranked within top-N of the AP poll."),
     include_standings: bool = Query(False, description="Attach division place / seed / streak to each team (pro leagues with divisions)."),
+    playoff_only: bool = Query(False, description="College football: only the College Football Playoff games (the bracket card still shows)."),
     cache_ttl_seconds: float = Query(60.0, ge=0.0, le=3600.0),
 ) -> object:
     now = datetime.now(timezone.utc)
@@ -536,6 +538,8 @@ def get_scoreboard(
             if _normalized(entry.sport) != "racing" and not _event_matches_group_filter(event, parsed_included_groups, team_group_memberships):
                 continue
             if ap_ranked_team_ids and not _event_matches_rankings_filter(event, ap_ranked_team_ids):
+                continue
+            if playoff_only and not is_playoff(event):
                 continue
             kept.append(event)
         return kept, stale
@@ -2105,6 +2109,44 @@ def get_scoreboard(
                 _order["gameId"] = f"{_g.get('gameId') or _g.get('id')}-order"
                 _with_order.append(_order)
         normalized_games = _with_order
+
+    # College Football Playoff: the bracket card leads the league, then the playoff games (with seeds and the round), then the other bowls.
+    # Everything comes from the events already on this scoreboard; nothing is fetched or stored.
+    if entry.league == "college-football":
+        try:
+            board_events = [e for e in (payload.get("events") or []) if isinstance(e, dict)] if isinstance(payload, dict) else []
+            playoff_events = [e for e in board_events if is_playoff(e)]
+            if playoff_events and not all(_event_is_stale(e, now) for e in playoff_events):
+                seeds = playoff_seeds(playoff_events)
+                cfb_meta = LogoStore().load_league_meta(entry.league_id)
+
+                def _logo(team: dict) -> str:
+                    cached = cfb_meta.teams.get(str(team.get("id") or ""))
+                    path = cached and (cached.logos.get("dark") or cached.logos.get("default"))
+                    if path:
+                        return f"/logos/{path}"
+                    return str(team.get("logo") or "").replace("/500/", "/500-dark/")
+
+                for game in normalized_games:
+                    info = playoff_round(game.get("eventNote"))
+                    if not info:
+                        continue
+                    game["cfp"] = info
+                    for side in ("away", "home"):
+                        team = (game.get("teams") or {}).get(side) or {}
+                        seed = seeds.get(str(team.get("id") or ""))
+                        if seed:
+                            # the seed replaces the poll rank on a playoff game (the card shows "CFP #5 Seed")
+                            team["rank"] = None
+                            team["standing"] = {**(team.get("standing") or {}), "showSeed": True, "seed": seed, "conferenceAbbr": "CFP"}
+                season_year = ((payload.get("leagues") or [{}])[0].get("season") or {}).get("year") if isinstance(payload, dict) else None
+                bracket = build_bracket(playoff_events, seeds, _logo, season_year)
+                if bracket:
+                    bracket.update({"sport": entry.sport, "league": entry.league, "leagueId": entry.league_id})
+                playoff_games = sorted((g for g in normalized_games if g.get("cfp")), key=lambda g: str(g.get("startTimeUtc") or ""))
+                normalized_games = ([bracket] if bracket else []) + playoff_games + [g for g in normalized_games if not g.get("cfp")]
+        except Exception as error:  # noqa: BLE001
+            print(f"[cfp] bracket skipped: {error}", flush=True)
 
     # Season over: every game ESPN still serves is more than a week old. Team sports show the champion (from the title game in that old
     # slate); racing keeps its standings cards, flagged so they read as the final standings.

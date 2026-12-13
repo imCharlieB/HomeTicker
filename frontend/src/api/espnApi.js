@@ -244,6 +244,7 @@ function buildTickerScoreboardQuery(league, {
   const rankingsFilter = league?.rankingsFilter ?? null
   if (rankingsFilter) query.set('rankings_limit', String(rankingsFilter))
   if (league?.rankingsPoll && league.rankingsPoll !== 'auto') query.set('rankings_poll', league.rankingsPoll)
+  if (league?.playoffOnly) query.set('playoff_only', 'true')
 
   return query.toString()
 }

@@ -551,6 +551,7 @@ const eventTag = (game) => {
 const matchupTag = (game) => (game?.showStandings ? (seriesTag(game) || eventTag(game) || String(game?.matchupText || '')) : '')
 function MatchupTab({ game }) {
   const [logoFailed, setLogoFailed] = useState(false)
+  if (game?.cfp?.round && game?.showStandings) return <CfpTab game={game} />
   const parts = seriesParts(game)
   if (parts?.logo && !logoFailed) {
     return (
@@ -1639,6 +1640,125 @@ export function BoardCard({ game, isSoloSlate, renderLeague }) {
   )
 }
 
+// ── College Football Playoff ───────────────────────────────────────────────
+// The backend's 'bracket' card (12 teams, mirrored: 1/4 side left, 2/3 side right, title game in the middle) and the round badge on a
+// playoff game card. Bowl logos and the CFP mark ship with the app in logos/cfp/. Same card in every card style.
+const CFP_MARK = '/logos/cfp/cfp.svg'
+const logoUrl = (p) => (p ? (p.startsWith('http') || p.startsWith('/') ? p : `/logos/${p}`) : '')
+const ET_ZONE = { timeZone: 'America/New_York' }
+const cfpDay = (iso) => new Date(iso).toLocaleDateString('en-US', { ...ET_ZONE, month: 'short', day: 'numeric' }).toUpperCase()
+const cfpTime = (iso) => new Date(iso).toLocaleTimeString('en-US', { ...ET_ZONE, hour: 'numeric', minute: '2-digit' }).replace(':00', '').replace(' ', '')
+// "DEC 19–20" for a round's games
+const cfpSpan = (games) => {
+  const days = [...new Set(games.filter(Boolean).map((g) => g.date).sort().map(cfpDay))]
+  if (!days.length) return ''
+  if (days.length === 1) return days[0]
+  const [a, b] = [days[0], days[days.length - 1]]
+  return a.split(' ')[0] === b.split(' ')[0] ? `${a}–${b.split(' ')[1]}` : `${a}–${b}`
+}
+
+function CfpImg({ src, className }) {
+  const [bad, setBad] = useState(false)
+  return src && !bad ? <img className={className} src={src} alt="" onError={() => setBad(true)} /> : null
+}
+
+function CfpMark({ className = '' }) {
+  const [bad, setBad] = useState(false)
+  return bad
+    ? <span className={`cfp-txtmark ${className}`}>CFP</span>
+    : <img className={`cfp-mark ${className}`} src={CFP_MARK} alt="CFP" onError={() => setBad(true)} />
+}
+
+function CfpTeamRow({ t, game }) {
+  if (!t) return <div className="cb-row cb-tbd"><span className="cb-seed" /><span className="cb-logo cb-ghost" /><span className="cb-name">TBD</span></div>
+  const done = game?.state === 'post'
+  const live = game?.state === 'in'
+  return (
+    <div className={`cb-row${done && !t.winner ? ' cb-lost' : ''}${done && t.winner ? ' cb-won' : ''}`}>
+      <span className="cb-seed">{t.seed}</span>
+      <CfpImg className="cb-logo" src={logoUrl(t.logo)} />
+      <span className="cb-name">{t.name}</span>
+      {(done || live) ? <span className="cb-score">{t.score}</span> : null}
+    </div>
+  )
+}
+
+function CfpMatch({ game, semi }) {
+  if (!game) return <div className="cb-box cb-empty" />
+  const live = game.state === 'in'
+  const [home, away] = game.teams || []
+  const when = game.state === 'pre' ? `${cfpDay(game.date)} · ${cfpTime(game.date)}` : live ? (game.detail || 'LIVE') : 'FINAL'
+  return (
+    <div className={`cb-box${live ? ' cb-live' : ''}${semi ? ' cb-semi' : ''}`}>
+      {game.bowl ? <div className="cb-bowl"><CfpImg className="cb-bowl-logo" src={logoUrl(game.bowlLogo)} /><span>{game.bowl.toUpperCase()}</span></div> : null}
+      <CfpTeamRow t={away} game={game} />
+      <CfpTeamRow t={home} game={game} />
+      <div className="cb-foot">
+        <span className={live ? 'cb-livetxt' : ''}>{when}</span>
+        {game.state === 'pre' && game.tv ? <span className="cb-tv">{game.tv}</span> : null}
+      </div>
+    </div>
+  )
+}
+
+// one half: [first round] -> [quarterfinal] -> [semifinal]; mirrored for the right half
+function CfpHalf({ side, semi, right }) {
+  const cols = [
+    <div key="r1" className="cb-col">{side.map((q, i) => <div key={i} className="cb-slot"><CfpMatch game={q.r1} /></div>)}</div>,
+    <div key="c1" className="cb-conn cb-straight">{side.map((_, i) => <div key={i} className="cb-slot"><i /></div>)}</div>,
+    <div key="qf" className="cb-col">{side.map((q, i) => <div key={i} className="cb-slot"><CfpMatch game={q.qf} /></div>)}</div>,
+    <div key="c2" className={`cb-conn cb-join${right ? ' cb-flip' : ''}`}><b /><i /></div>,
+    <div key="sf" className="cb-col"><div className="cb-slot"><CfpMatch game={semi} semi /></div></div>,
+    <div key="c3" className="cb-conn cb-straight"><div className="cb-slot"><i /></div></div>,
+  ]
+  return <>{right ? cols.reverse() : cols}</>
+}
+
+function CfpBracketCard({ game }) {
+  const sides = Array.isArray(game?.sides) && game.sides.length === 2 ? game.sides : [[{}, {}], [{}, {}]]
+  const semis = game?.semis || []
+  const final = game?.final
+  const all = (key) => sides.flat().map((q) => q?.[key])
+  const labels = (right) => {
+    const l = [['FIRST ROUND', cfpSpan(all('r1'))], null, ['QUARTERFINALS', cfpSpan(all('qf'))], null, ['SEMIFINALS', cfpSpan(semis)], null]
+    return (right ? l.reverse() : l).map((x, i) => <div key={i} className="cb-lab">{x ? <><b>{x[0]}</b><span>{x[1]}</span></> : null}</div>)
+  }
+  const [fh, fa] = final?.teams || []
+  return (
+    <div className="card cfpb">
+      <div className="cb-grid">
+        {labels(false)}
+        {labels(true)}
+        <CfpHalf side={sides[0]} semi={semis[0]} />
+        <div className="cb-final">
+          <CfpMark className="cb-final-mark" />
+          <span className="cb-final-t">NATIONAL<br />CHAMPIONSHIP</span>
+          <div className="cb-final-teams">
+            {fa ? <CfpImg className="cb-final-logo" src={logoUrl(fa.logo)} /> : <span className="cb-final-tbd">TBD</span>}
+            <span className="cb-final-vs">vs</span>
+            {fh ? <CfpImg className="cb-final-logo" src={logoUrl(fh.logo)} /> : <span className="cb-final-tbd">TBD</span>}
+          </div>
+          {final?.state === 'post' || final?.state === 'in'
+            ? <span className="cb-final-when">{fa?.score ?? ''}–{fh?.score ?? ''} · {final.state === 'in' ? (final.detail || 'LIVE') : 'FINAL'}</span>
+            : final ? <span className="cb-final-when">{cfpDay(final.date)} · {cfpTime(final.date)}</span> : null}
+        </div>
+        <CfpHalf side={sides[1]} semi={semis[1]} right />
+      </div>
+    </div>
+  )
+}
+
+// the round badge on a playoff game card (where MLB shows the World Series / ALDS logo): CFP mark, or the bowl's logo from the quarterfinals on
+function CfpTab({ game }) {
+  const { round, bowl, bowlLogo } = game.cfp
+  return (
+    <span className="calltab calltab-logo cfp-tab">
+      <span className="ct-plate cfp-plate">{bowlLogo ? <CfpImg src={logoUrl(bowlLogo)} /> : <CfpMark />}</span>
+      <span>{[round, bowl ? bowl.toUpperCase() : ''].filter(Boolean).join(' · ')}</span>
+    </span>
+  )
+}
+
 // ── Top-level dispatcher ───────────────────────────────────────────────────
 
 // Season over: the backend's 'champion' card (home = the champion, away = the team they beat in the title game / series). Same card for
@@ -1671,6 +1791,7 @@ function ChampionCard({ game }) {
 
 export default function WireframeCard({ game }) {
   if (game?.state === 'champion') return <ChampionCard game={game} />
+  if (game?.state === 'bracket') return <CfpBracketCard game={game} />
   const flags = densityFlags({ density: game?.density })
   const style = game?.cardStyle || 'slab'
   if (style === 'spine') return <SpineCard game={game} flags={flags} />

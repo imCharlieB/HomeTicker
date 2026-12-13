@@ -33,6 +33,7 @@ runtime-cache/
 !/logos/networks/
 !/logos/leagues/
 !/logos/mlb-postseason/
+!/logos/cfp/
 !/logos/nascar/
 !/logos/f1/
 /logos/f1/*

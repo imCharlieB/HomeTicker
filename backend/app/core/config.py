@@ -84,6 +84,7 @@ class LeagueConfig(AppBaseModel):
     rankingsFilter: int | None = None  # None = no filter; for college leagues, show only games with a top-N ranked team
     rankingsPoll: Literal["auto", "AP", "COACHES", "CFP"] = "auto"  # which poll the college cards show; auto = CFP once published, else AP, else Coaches
     sortOrder: Literal["time", "rank"] = "time"  # display order; "rank" requires rankingsFilter to have any effect
+    playoffOnly: bool = False  # college football in bowl season: only the College Football Playoff games (plus the bracket card)
 
 
 class SportsBoardConfig(AppBaseModel):

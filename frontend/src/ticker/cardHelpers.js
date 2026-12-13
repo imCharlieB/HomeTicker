@@ -732,6 +732,9 @@ export function prepareDisplayGames(games, rawEventsById, displayLeague, leagueL
     }
   })
   .sort((left, right) => {
+    // College Football Playoff section first, whatever the order setting: the bracket card, then the playoff games, then everything else
+    const section = (g) => (g?.state === 'bracket' ? 0 : g?.cfp?.round ? 1 : 2)
+    if (section(left) !== section(right)) return section(left) - section(right)
     if (Boolean(displayLeague?.liveGameMode)) {
       const leftLive = left?.isLiveFeatured ? 0 : 1
       const rightLive = right?.isLiveFeatured ? 0 : 1

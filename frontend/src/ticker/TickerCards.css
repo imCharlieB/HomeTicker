@@ -1332,3 +1332,77 @@
 .ticker-runtime-shell .hs-tile-arrow { font-size: 6cqh; margin: 0 1.2cqh; opacity: .6; }
 .ticker-runtime-shell .hs-tile-run { font-weight: 800; font-size: 3.3cqh; letter-spacing: .1em; color: var(--ac); white-space: nowrap; }
 .ticker-runtime-shell .hs-tile-off { filter: saturate(.5); }
+
+/* College Football Playoff: bracket card + round badge on playoff game cards. Sizes in cqh so it follows the board height. */
+.ticker-runtime-shell .cfpb {
+  width: max-content; padding: 2.4cqh 4cqh 3cqh; align-items: stretch;
+  background: radial-gradient(120% 140% at 50% 50%, #1a1f2b 0%, #0b0e14 70%);
+  color: #fff;
+}
+.ticker-runtime-shell .cb-grid {
+  display: grid; height: 100%;
+  grid-template-columns: auto 5cqh auto 6cqh auto 4cqh auto 4cqh auto 6cqh auto 5cqh auto;
+  grid-template-rows: 9cqh 1fr;
+}
+.ticker-runtime-shell .cb-lab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4cqh; white-space: nowrap; }
+.ticker-runtime-shell .cb-lab b { font-weight: 800; font-size: 4.2cqh; letter-spacing: .14em; color: #c9a54c; }
+.ticker-runtime-shell .cb-lab span { font-family: 'Spline Sans Mono', monospace; font-size: 3.4cqh; color: #8a93a2; }
+
+.ticker-runtime-shell .cb-col { display: flex; flex-direction: column; }
+.ticker-runtime-shell .cb-slot { flex: 1 1 0; display: flex; align-items: center; justify-content: center; position: relative; }
+
+/* connectors */
+.ticker-runtime-shell .cb-conn { display: flex; flex-direction: column; position: relative; }
+.ticker-runtime-shell .cb-straight .cb-slot i { display: block; width: 100%; height: .5cqh; background: #3a4252; }
+.ticker-runtime-shell .cb-join b { position: absolute; top: 25%; bottom: 25%; left: 0; width: 50%; border: .5cqh solid #3a4252; border-left: 0; }
+.ticker-runtime-shell .cb-join i { position: absolute; top: calc(50% - .25cqh); left: 50%; right: 0; height: .5cqh; background: #3a4252; }
+.ticker-runtime-shell .cb-flip b { left: auto; right: 0; border-left: .5cqh solid #3a4252; border-right: 0; }
+.ticker-runtime-shell .cb-flip i { left: 0; right: 50%; }
+
+/* one matchup */
+.ticker-runtime-shell .cb-box {
+  min-width: 52cqh; padding: 1cqh 2cqh 1.2cqh; border-radius: 1.6cqh;
+  background: #161b25; border: .4cqh solid #2a3140; display: flex; flex-direction: column; gap: .4cqh;
+}
+.ticker-runtime-shell .cb-semi { border-color: #6b5a2c; }
+.ticker-runtime-shell .cb-live { border-color: #e5484d; box-shadow: 0 0 2.4cqh rgba(229,72,77,.35); }
+.ticker-runtime-shell .cb-bye { opacity: .9; }
+.ticker-runtime-shell .cb-bowl { display: flex; align-items: center; gap: 1.2cqh; font-weight: 800; font-size: 3.4cqh; letter-spacing: .1em; color: #c9a54c; white-space: nowrap; }
+.ticker-runtime-shell .cb-bowl-logo { height: 5.4cqh; width: auto; }
+.ticker-runtime-shell .cb-row { display: flex; align-items: center; gap: 1.4cqh; height: 8.4cqh; white-space: nowrap; }
+.ticker-runtime-shell .cb-seed { width: 4.8cqh; text-align: right; font-family: 'Spline Sans Mono', monospace; font-size: 3.8cqh; color: #8a93a2; }
+.ticker-runtime-shell .cb-logo { height: 6.6cqh; width: 6.6cqh; object-fit: contain; }
+.ticker-runtime-shell .cb-ghost { display: inline-block; border-radius: 50%; background: #232a37; height: 5cqh; width: 5cqh; margin: 0 .8cqh; }
+.ticker-runtime-shell .cb-name { flex: 1 1 auto; font-weight: 800; font-size: 5.6cqh; }
+.ticker-runtime-shell .cb-tbd .cb-name { color: #5d6676; font-weight: 700; }
+.ticker-runtime-shell .cb-score { font-family: 'Spline Sans Mono', monospace; font-weight: 700; font-size: 5.6cqh; margin-left: 2cqh; }
+.ticker-runtime-shell .cb-lost { opacity: .42; }
+.ticker-runtime-shell .cb-won .cb-score { color: #c9a54c; }
+.ticker-runtime-shell .cb-foot { display: flex; justify-content: space-between; gap: 2cqh; font-family: 'Spline Sans Mono', monospace; font-size: 3.2cqh; color: #8a93a2; white-space: nowrap; padding-left: 6.2cqh; }
+.ticker-runtime-shell .cb-tv { color: #b8bfca; }
+.ticker-runtime-shell .cb-livetxt { color: #ff6b6f; font-weight: 700; }
+
+/* the title game, in the middle */
+.ticker-runtime-shell .cb-final {
+  grid-column: 7; grid-row: 1 / span 2; align-self: center; display: flex; flex-direction: column; align-items: center; gap: 1.6cqh;
+  padding: 3cqh 4cqh; border-radius: 2cqh; border: .5cqh solid #c9a54c;
+  background: linear-gradient(180deg, #2a2312 0%, #12100a 100%); box-shadow: 0 0 5cqh rgba(201,165,76,.25);
+}
+.ticker-runtime-shell .cfp-mark.cb-final-mark { height: 16cqh; }
+.ticker-runtime-shell .cb-final-t { text-align: center; font-weight: 900; font-size: 5cqh; line-height: 1.05; letter-spacing: .08em; color: #e6c46a; }
+.ticker-runtime-shell .cb-final-teams { display: flex; align-items: center; gap: 2cqh; }
+.ticker-runtime-shell .cb-final-logo { height: 10cqh; width: 10cqh; object-fit: contain; }
+.ticker-runtime-shell .cb-final-tbd { font-weight: 800; font-size: 4.6cqh; color: #6d6450; }
+.ticker-runtime-shell .cb-final-vs { font-size: 3.6cqh; color: #8a93a2; }
+.ticker-runtime-shell .cb-final-when { font-family: 'Spline Sans Mono', monospace; font-size: 3.2cqh; color: #b8bfca; white-space: nowrap; }
+
+/* CFP text stand-in if logos/cfp/cfp.svg is missing */
+.ticker-runtime-shell .cfp-txtmark { font-weight: 900; font-size: 7cqh; letter-spacing: .02em; color: #fff; line-height: 1; }
+.ticker-runtime-shell .cfp-mark { height: 7cqh; width: auto; }
+
+/* round badge on a playoff game card: CFP's own black + gold instead of the board's yellow tab, with the mark at full height */
+.ticker-runtime-shell .calltab.cfp-tab { background: #0b0e14; color: #e6c46a; border: .4cqh solid #c9a54c; gap: 1.8cqh; padding: .6cqh 3cqh .6cqh 1.6cqh; }
+.ticker-runtime-shell .cfp-plate { padding: 0; }
+.ticker-runtime-shell .cfp-plate .cfp-mark { height: 11cqh; }
+.ticker-runtime-shell .cfp-plate img { height: 11cqh; max-width: 30cqh; }
+.ticker-runtime-shell .cfp-plate .cfp-txtmark { font-size: 6cqh; color: #fff; }
