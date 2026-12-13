@@ -260,7 +260,7 @@ export default function LeagueList({ sportsBoard, onSelectLeague, onSelectHA }) 
                 <option value="continuous">Continuous — next league follows right behind</option>
                 <option value="wait">Wait for the last card to leave the screen</option>
               </select>
-              <small className="field-help">Continuous starts the next league one card gap behind the last card, so the board never goes empty.</small>
+              <small className="field-help">Continuous starts the next league two card gaps behind the last card, so the board never goes empty.</small>
             </label>
             <label className="field">
               <span>Card gap (px)</span>

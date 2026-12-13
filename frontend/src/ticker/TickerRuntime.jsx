@@ -302,6 +302,9 @@ function startScrollTransition(track, startX, endX, dur, onFinish) {
   }
 }
 
+// Between two leagues in continuous mode the gap is twice the normal card gap, so a new league reads as new
+const LEAGUE_GAP_FACTOR = 2
+
 // Continuous mode: the strip on screen is copied into a "ghost" that keeps sliding off to the left at the same speed, so the real track can
 // already start the next slot right behind it (no empty board between leagues). The copy is plain DOM; it removes itself once it is off screen.
 function currentX(track) {
@@ -404,7 +407,7 @@ function TickerRuntime({
     animRef.current = startScrollTransition(track, x, -width, Math.max(50, Math.round((x + width) / run.speed * 1000)), run.doAdvance)
     if (backupTimerRef.current) clearTimeout(backupTimerRef.current)
     const handMs = run.continuous
-      ? Math.max(0, Math.round((x + width + run.gap - containerWidthRef.current) / run.speed * 1000))
+      ? Math.max(0, Math.round((x + width + run.gap * LEAGUE_GAP_FACTOR - containerWidthRef.current) / run.speed * 1000))
       : Math.round((x + width) / run.speed * 1000) + 2000
     backupTimerRef.current = setTimeout(run.doAdvance, handMs)
     if (!run.prefetched) {
@@ -419,7 +422,7 @@ function TickerRuntime({
     const track = trackRef.current
     const x = currentX(track)
     if (!track || !Number.isFinite(x)) return false
-    const limit = run.continuous ? containerWidthRef.current - run.gap : 0
+    const limit = run.continuous ? containerWidthRef.current - run.gap * LEAGUE_GAP_FACTOR : 0
     return x + track.scrollWidth > limit + 4
   }
   const sameRun = (run, kind, speed, gap) => Boolean(
@@ -480,7 +483,7 @@ function TickerRuntime({
     const scrollDist = startX - endX
     const dur = Math.max(3000, Math.round(scrollDist / speed * 1000))
     // continuous: hand over when the last card is one card-gap in from the right edge
-    const handDur = continuous ? Math.max(1500, Math.round((totalWidth + (sportsBoard?.cardGap ?? 50)) / speed * 1000)) : dur
+    const handDur = continuous ? Math.max(1500, Math.round((totalWidth + (sportsBoard?.cardGap ?? 50) * LEAGUE_GAP_FACTOR) / speed * 1000)) : dur
     const run = { kind: 'ha', cycle: handoffCycle, speed, gap: sportsBoard?.cardGap ?? 50, continuous, advanced: false, prefetched: false }
     run.prefetch = () => { run.prefetched = true; onPrefetchNextRef.current?.() }
     const doHaAdvance = () => {
@@ -547,7 +550,7 @@ function TickerRuntime({
     handoffGraceRef.current = Date.now() + 400
 
     // continuous: hand over when the last card is one card-gap in from the right edge (the ghost carries the rest off screen)
-    const handDur = continuous ? Math.max(1500, Math.round((totalWidth + cardGap) / speed * 1000)) : dur
+    const handDur = continuous ? Math.max(1500, Math.round((totalWidth + cardGap * LEAGUE_GAP_FACTOR) / speed * 1000)) : dur
     const run = { kind: 'sports', leagueId, session: sessionKey, boardWidth, cycle: handoffCycle, speed, gap: cardGap, continuous, advanced: false, prefetched: false }
     run.prefetch = () => { run.prefetched = true; onPrefetchNextRef.current?.() }
     const doAdvance = () => {
