@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import './TickerRuntime.css'
 import './TickerCards.css'
 import haIcon from '../assets/home-assistant-icon.png'  // official Home Assistant icon (brands.home-assistant.io) for the lower-third mark while the HOME cards are on
@@ -304,9 +304,10 @@ function startScrollTransition(track, startX, endX, dur, onFinish) {
 
 // Between two leagues in continuous mode the gap is twice the normal card gap, so a new league reads as new
 const LEAGUE_GAP_FACTOR = 2
-// A strip's slide is never restarted once it runs (a restart snaps it: the position read back lags the one on screen). It is started long
-// enough to never end on its own; timed checks against the strip's real width decide the hand-over and take it away once it is off screen.
-const SLIDE_PX = 400000
+// A strip's slide is sized to the strip plus one more strip width of slack, so cards that grow mid-pass (news, fonts) are still covered
+// without restarting it (a restart snaps it: the position read back lags the one on screen). Only a strip that more than doubles is restarted.
+// (A never-ending 400000px slide jittered on the tablet.) Timed checks against the strip's real width decide the hand-over.
+function slideEndX(width) { return -2 * width }
 
 // Where a strip is right now (mid-slide), from its computed transform
 function currentX(track) {
@@ -342,6 +343,9 @@ function TickerRuntime({
   onHandoffCheck,
   haSlotActive,
   haRotateMs,
+  nextLeague,
+  nextGames,
+  nextIsHa,
 }) {
   const [watermarkSize, setWatermarkSize] = useState('82%')
   const sensorValues = useHASensors()
@@ -397,6 +401,9 @@ function TickerRuntime({
   const prefetchTimerRef = useRef(null)
   const continuous = sportsBoard?.continuousScroll !== false
   const [handoffCycle, setHandoffCycle] = useState(0)
+  // Continuous mode: when the next slot is fetched (a few seconds before the hand-over) its cards are built in the idle strip, parked just off
+  // the right edge, so the hand-over only has to start that strip moving. Building them at the hand-over made the old strip hitch on the tablet.
+  const [prebuild, setPrebuild] = useState(false)
   const handoffAtRef = useRef(0)
   // The pass that is on screen now. When its cards change mid-pass (news or fresh games arriving, the HA cards growing) the scroll is
   // extended from where it is instead of restarting from the right edge, which was a visible jump.
@@ -406,6 +413,12 @@ function TickerRuntime({
     const x = currentX(track)
     const width = track ? track.scrollWidth : 0
     if (!Number.isFinite(x) || width < 10) return false
+    // the strip outgrew its slack (rare): only then is the slide restarted, from where it is
+    if (run.endX > -width - 50 && animRef.current) {
+      animRef.current.cancel()
+      run.endX = slideEndX(width)
+      animRef.current = startScrollTransition(track, x, run.endX, Math.round((x - run.endX) / run.speed * 1000), run.doAdvance)
+    }
     const limit = run.continuous ? containerWidthRef.current - run.gap * LEAGUE_GAP_FACTOR : 0
     const handMs = Math.max(0, Math.round((x + width - limit) / run.speed * 1000))
     if (backupTimerRef.current) clearTimeout(backupTimerRef.current)
@@ -447,10 +460,23 @@ function TickerRuntime({
     run.outgoing = true
     setTimeout(() => { if (outgoingRef.current === out) finishOutgoing() }, remainingMs + 300)
     setOutgoing(out)
+    setPrebuild(false)
     setActiveLane(1 - lane)
     handoffAtRef.current = Date.now()
     setHandoffCycle((c) => c + 1)
   }
+  // park the idle strip, holding the next slot's cards, just off the right edge (where its slide will start)
+  const parkedLaneRef = useRef(-1)
+  const idleLane = continuous && prebuild && !(outgoing && outgoing.lane === 1 - activeLane) ? 1 - activeLane : -1
+  useLayoutEffect(() => {
+    if (idleLane < 0) return
+    const el = laneEls.current[idleLane]
+    if (!el) return
+    el.style.transition = 'none'
+    el.style.transform = `translateX(${containerWidthRef.current}px)`
+    el.style.opacity = '1'
+    parkedLaneRef.current = idleLane
+  }, [idleLane])
   const sameRun = (run, kind, speed, gap) => Boolean(
     run && run.kind === kind && !run.advanced && run.cycle === handoffCycle && run.speed === speed && run.gap === gap && animRef.current,
   )
@@ -497,6 +523,7 @@ function TickerRuntime({
     if (!track) return
 
     track.style.opacity = '1'
+    parkedLaneRef.current = -1
     const totalWidth = track.scrollWidth
     haMeasuredRef.current = totalWidth
     if (totalWidth < 10) {
@@ -511,7 +538,7 @@ function TickerRuntime({
     // continuous: hand over when the last card is one card-gap in from the right edge
     const handDur = continuous ? Math.max(1500, Math.round((totalWidth + (sportsBoard?.cardGap ?? 50) * LEAGUE_GAP_FACTOR) / speed * 1000)) : dur
     const run = { kind: 'ha', cycle: handoffCycle, speed, gap: sportsBoard?.cardGap ?? 50, continuous, advanced: false, prefetched: false }
-    run.prefetch = () => { run.prefetched = true; onPrefetchNextRef.current?.() }
+    run.prefetch = () => { run.prefetched = true; onPrefetchNextRef.current?.(); if (continuous) startTransition(() => setPrebuild(true)) }
     const doHaAdvance = () => {
       if (run.advanced) { if (run.outgoing) finishOutgoing(); return }
       if (notClearYet(run) && extendRun(run)) return
@@ -524,7 +551,8 @@ function TickerRuntime({
     }
     run.doAdvance = doHaAdvance
     runRef.current = run
-    animRef.current = startScrollTransition(track, startX, startX - SLIDE_PX, Math.round(SLIDE_PX / speed * 1000), doHaAdvance)
+    run.endX = slideEndX(totalWidth)
+    animRef.current = startScrollTransition(track, startX, run.endX, Math.round((startX - run.endX) / speed * 1000), doHaAdvance)
     backupTimerRef.current = setTimeout(doHaAdvance, continuous ? handDur : dur)
     prefetchTimerRef.current = setTimeout(run.prefetch, Math.max(handDur * 0.5, handDur - PREFETCH_LEAD_MS))
   }, [haSlotActive, haTrackWidth, haRotateMs, sportsBoard?.scrollSpeed, handoffCycle]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -547,7 +575,9 @@ function TickerRuntime({
     const track = trackRef.current
     if (!track) return
 
-    track.style.opacity = '0'
+    // a strip built ahead of time already sits just off the right edge with its logos drawn: no need to hide it while they decode
+    if (parkedLaneRef.current !== activeLaneRef.current) track.style.opacity = '0'
+    parkedLaneRef.current = -1
 
     if (!displayLeague || !initialPreFetchesComplete || games.length === 0) {
       scrolledThisSlotRef.current = 0
@@ -580,7 +610,7 @@ function TickerRuntime({
     // continuous: hand over when the last card is two card-gaps in from the right edge (its lane carries the rest off screen)
     const handDur = continuous ? Math.max(1500, Math.round((totalWidth + cardGap * LEAGUE_GAP_FACTOR) / speed * 1000)) : dur
     const run = { kind: 'sports', leagueId, session: sessionKey, boardWidth, cycle: handoffCycle, speed, gap: cardGap, continuous, advanced: false, prefetched: false }
-    run.prefetch = () => { run.prefetched = true; onPrefetchNextRef.current?.() }
+    run.prefetch = () => { run.prefetched = true; onPrefetchNextRef.current?.(); if (continuous) startTransition(() => setPrebuild(true)) }
     const doAdvance = () => {
       if (run.advanced) { if (run.outgoing) finishOutgoing(); return }
       if (currentSlotLeagueIdRef.current !== leagueId) return
@@ -596,7 +626,8 @@ function TickerRuntime({
 
     run.doAdvance = doAdvance
     runRef.current = run
-    animRef.current = startScrollTransition(track, startX, startX - SLIDE_PX, Math.round(SLIDE_PX / speed * 1000), doAdvance)
+    run.endX = slideEndX(totalWidth)
+    animRef.current = startScrollTransition(track, startX, run.endX, Math.round((startX - run.endX) / speed * 1000), doAdvance)
     backupTimerRef.current = setTimeout(doAdvance, continuous ? handDur : dur)
     prefetchTimerRef.current = setTimeout(run.prefetch, Math.max(handDur * 0.5, handDur - PREFETCH_LEAD_MS))
 
@@ -739,10 +770,11 @@ function TickerRuntime({
             {[0, 1].map((lane) => {
               const isActive = lane === activeLane
               const out = !isActive && outgoing && outgoing.lane === lane ? outgoing : null
-              const showHa = isActive ? haSlotActive : Boolean(out?.ha)
-              const laneGames = isActive ? seamlessGames : (out && !out.ha ? out.games : [])
-              const laneLeague = isActive ? renderLeague : out?.renderLeague
-              const laneLogo = isActive ? brandLogoUrl : out?.brandLogoUrl
+              const next = lane === idleLane   // the next slot, built ahead of time
+              const showHa = isActive ? haSlotActive : next ? Boolean(nextIsHa) : Boolean(out?.ha)
+              const laneGames = isActive ? seamlessGames : next ? (nextIsHa ? [] : nextGames || []) : (out && !out.ha ? out.games : [])
+              const laneLeague = isActive ? renderLeague : next ? nextLeague : out?.renderLeague
+              const laneLogo = isActive ? brandLogoUrl : next ? resolveLeagueLogo(nextLeague, payloadByLeagueId[nextLeague?.id]) : out?.brandLogoUrl
               return (
                 <div
                   key={lane}
@@ -768,7 +800,8 @@ function TickerRuntime({
                     const game = item
                     const isSoloSlate = laneGames.length === 1
                     const isDuoSlate = laneGames.length === 2
-                    const isFirstCardForMeasure = isActive && index === 0
+                    // the same in every strip, so a card is not redrawn when its strip becomes active or outgoing
+                    const isFirstCardForMeasure = index === 0
                     const CardComponent = (game?.isRacing || WIREFRAME_STYLES.has(game?.cardStyle))
                       ? null
                       : pickCardComponent(game)

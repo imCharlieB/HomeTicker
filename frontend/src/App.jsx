@@ -117,29 +117,36 @@ function App() {
     : null
   // Memoized so TickerRuntime only re-renders when actual game data changes,
   // not on every unrelated AppContext state update.
-  const runtimeMarqueeGames = useMemo(() => {
-    const activeGames = Array.isArray(activeRuntimePayload?.normalizedGames)
-      ? activeRuntimePayload.normalizedGames : []
-    const stableGames = runtimeDisplayLeague
-      ? (stableGoodGamesByLeagueId[runtimeDisplayLeague.id] || []) : []
-    const rawEvents = Array.isArray(activeRuntimePayload?.scoreboard?.events)
-      ? activeRuntimePayload.scoreboard.events : []
+  const buildLeagueCards = (league) => {
+    const payload = league ? runtimePayloadByLeagueId[league.id] || null : null
+    const activeGames = Array.isArray(payload?.normalizedGames) ? payload.normalizedGames : []
+    const stableGames = league ? (stableGoodGamesByLeagueId[league.id] || []) : []
+    const rawEvents = Array.isArray(payload?.scoreboard?.events) ? payload.scoreboard.events : []
     const eventsById = new Map(
       rawEvents.map((e) => [String(e?.id || '').trim(), e]).filter(([id]) => id),
     )
     const displayGames = prepareDisplayGames(
-      activeGames, eventsById, runtimeDisplayLeague,
-      runtimeDisplayLeague ? leagueLogoMetaById[runtimeDisplayLeague.id] : null,
-      activeRuntimePayload,
+      activeGames, eventsById, league,
+      league ? leagueLogoMetaById[league.id] : null,
+      payload,
       config?.theme?.mode,
     )
-    const newsArticles = (!newsInGridPanel && runtimeDisplayLeague?.showNews)
-      ? (newsByLeagueId?.[runtimeDisplayLeague.id] || [])
-      : []
-    const newsCards = buildNewsCards(newsArticles, runtimeDisplayLeague, resolveLeagueLogoUrl(runtimeDisplayLeague, runtimePayloadByLeagueId?.[runtimeDisplayLeague?.id]))
-    const allCards = reuseUnchangedCards([...displayGames, ...newsCards])
+    const newsArticles = (!newsInGridPanel && league?.showNews) ? (newsByLeagueId?.[league.id] || []) : []
+    const newsCards = buildNewsCards(newsArticles, league, resolveLeagueLogoUrl(league, payload))
+    const allCards = reuseUnchangedCards([...displayGames, ...newsCards], league?.id || '')
     return allCards.length ? allCards : stableGames
-  }, [activeRuntimePayload, runtimeDisplayLeague, stableGoodGamesByLeagueId, leagueLogoMetaById, config?.theme?.mode, newsByLeagueId, newsInGridPanel, runtimePayloadByLeagueId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }
+  const runtimeMarqueeGames = useMemo(
+    () => buildLeagueCards(runtimeDisplayLeague),
+    [activeRuntimePayload, runtimeDisplayLeague, stableGoodGamesByLeagueId, leagueLogoMetaById, config?.theme?.mode, newsByLeagueId, newsInGridPanel, runtimePayloadByLeagueId], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+  // The slot after this one, so the ticker can build its cards before the hand-over (continuous mode)
+  const nextSlot = runtimeSlots.length ? runtimeSlots[(runtimeLeagueIndex + 1) % runtimeSlots.length] : null
+  const nextLeague = nextSlot?.type === 'league' ? nextSlot.league : null
+  const nextMarqueeGames = useMemo(
+    () => (nextLeague && nextLeague.id !== runtimeDisplayLeague?.id ? buildLeagueCards(nextLeague) : []),
+    [nextLeague, runtimeDisplayLeague?.id, stableGoodGamesByLeagueId, leagueLogoMetaById, config?.theme?.mode, newsByLeagueId, newsInGridPanel, runtimePayloadByLeagueId], // eslint-disable-line react-hooks/exhaustive-deps
+  )
   const panelNewsArticles = useMemo(() => {
     if (!newsInGridPanel) return []
     const all = []
@@ -227,6 +234,9 @@ function App() {
         onHandoffCheck={onHandoffCheck}
         haSlotActive={activeSlotIsHA}
         haRotateMs={rotateMs}
+        nextLeague={nextLeague}
+        nextGames={nextMarqueeGames}
+        nextIsHa={nextSlot?.type === 'ha'}
       />
     )
     const panelContent = {}
@@ -383,9 +393,11 @@ export default App
 
 // A live update rebuilds every card object, which makes React redraw every card (a freeze on the Pi). Cards whose content is the same as last time
 // keep their old object, so only the cards that really changed are redrawn (startsInMinutes only sorts the games and moves with the clock, so it is ignored).
-const cardCache = new Map()
-function reuseUnchangedCards(cards) {
-  const cache = cardCache
+// One cache per league: the next league's cards are built ahead of time (continuous mode) and must be the same objects when it comes on screen.
+const cardCacheByLeague = new Map()
+function reuseUnchangedCards(cards, leagueId = '') {
+  if (!cardCacheByLeague.has(leagueId)) cardCacheByLeague.set(leagueId, new Map())
+  const cache = cardCacheByLeague.get(leagueId)
   const next = new Map()
   const out = cards.map((card, i) => {
     let json
