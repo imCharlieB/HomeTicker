@@ -349,15 +349,13 @@ function TickerRuntime({
   // other strip starts the next slot. trackRef always points at the active lane.
   const [activeLane, setActiveLane] = useState(0)
   const activeLaneRef = useRef(0)
-  activeLaneRef.current = activeLane
   const laneEls = useRef([null, null])
-  const laneRefSetters = useRef([(el) => { laneEls.current[0] = el }, (el) => { laneEls.current[1] = el }]).current
+  const [laneRefSetters] = useState(() => [(el) => { laneEls.current[0] = el }, (el) => { laneEls.current[1] = el }])
   const trackRef = useMemo(() => ({ get current() { return laneEls.current[activeLaneRef.current] }, set current(_v) {} }), [])
   const [outgoing, setOutgoing] = useState(null)   // { lane, ha, games, renderLeague, brandLogoUrl } while the previous slot slides off
   const outgoingRef = useRef(null)
   const outgoingAnimRef = useRef(null)
   const gamesRef = useRef(games)
-  gamesRef.current = games
   const laneSnapshotRef = useRef({})
   // The HA cards can get wider after the first measure (sensor data arriving, fonts, a slower Pi): when the track's real width changes the scroll is restarted so its distance always covers the full width
   const [haTrackWidth, setHaTrackWidth] = useState(0)
@@ -372,6 +370,13 @@ function TickerRuntime({
     obs.observe(track)
     return () => obs.disconnect()
   }, [haSlotActive, activeLane]) // eslint-disable-line react-hooks/exhaustive-deps
+  // kept current for the animation effects below (this layout effect is declared first, so it runs before them)
+  const snapshotLogoUrl = resolveLeagueLogo(brandLeague, payloadByLeagueId[brandLeague?.id])
+  useLayoutEffect(() => {
+    activeLaneRef.current = activeLane
+    gamesRef.current = games
+    laneSnapshotRef.current = { renderLeague, brandLogoUrl: snapshotLogoUrl }   // what the outgoing lane keeps showing after the hand-over
+  })
   const haSensors = homeAssistantBoard?.haSensors ?? []
   const shellRef = useRef(null)
   const windowRef = useRef(null)
@@ -661,8 +666,6 @@ function TickerRuntime({
   const hasEnabledLeagues = leagues.length > 0
 
   const brandLogoUrl = resolveLeagueLogo(brandLeague, payloadByLeagueId[brandLeague?.id])
-  // what the outgoing lane keeps showing for its cards after the hand-over
-  laneSnapshotRef.current = { renderLeague, brandLogoUrl }
 
   // Continuous mode: the league box in the corner switches when the new league's first card reaches it (it enters at the right edge while
   // the old league is still passing the box), not the moment the slot changes.
