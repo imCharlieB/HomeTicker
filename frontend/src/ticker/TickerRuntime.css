@@ -1488,6 +1488,7 @@
    being cut off. Each card clips itself (overflow hidden), so the track does not have to. */
 .ticker-runtime-track.ha-track { contain: layout style; }
 
-/* Continuous mode: the copy of the outgoing league that slides off while the next league follows behind it */
+/* Two strips take turns (continuous mode: the outgoing league slides off on one while the next league starts on the other).
+   Both sit at the left edge of the window; each is moved only by its own transform. */
 .ticker-runtime-marquee-window { position: relative; }
-.ticker-runtime-ghost { position: absolute; top: 0; left: 0; height: 100%; pointer-events: none; }
+.ticker-runtime-marquee-window > .ticker-runtime-track { position: absolute; top: 0; bottom: 0; left: 0; }

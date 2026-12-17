@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import './TickerRuntime.css'
 import './TickerCards.css'
 import haIcon from '../assets/home-assistant-icon.png'  // official Home Assistant icon (brands.home-assistant.io) for the lower-third mark while the HOME cards are on
@@ -304,30 +304,15 @@ function startScrollTransition(track, startX, endX, dur, onFinish) {
 
 // Between two leagues in continuous mode the gap is twice the normal card gap, so a new league reads as new
 const LEAGUE_GAP_FACTOR = 2
+// A strip's slide is never restarted once it runs (a restart snaps it: the position read back lags the one on screen). It is started long
+// enough to never end on its own; timed checks against the strip's real width decide the hand-over and take it away once it is off screen.
+const SLIDE_PX = 400000
 
-// Continuous mode: the strip on screen is copied into a "ghost" that keeps sliding off to the left at the same speed, so the real track can
-// already start the next slot right behind it (no empty board between leagues). The copy is plain DOM; it removes itself once it is off screen.
+// Where a strip is right now (mid-slide), from its computed transform
 function currentX(track) {
   const Matrix = window.DOMMatrixReadOnly || window.WebKitCSSMatrix
   if (!track || !Matrix) return NaN
   return new Matrix(getComputedStyle(track).transform).m41
-}
-
-function launchGhost(windowEl, track, speed) {
-  if (!windowEl || !track) return
-  const x = currentX(track)
-  const width = track.scrollWidth
-  if (!Number.isFinite(x) || width < 10 || x <= -width) return
-  const ghost = track.cloneNode(true)
-  ghost.removeAttribute('role')
-  ghost.setAttribute('aria-hidden', 'true')
-  ghost.classList.add('ticker-runtime-ghost')
-  windowEl.appendChild(ghost)
-  const dur = Math.max(50, Math.round((x + width) / speed * 1000))
-  let gone = false
-  const remove = () => { if (!gone) { gone = true; ghost.remove() } }
-  startScrollTransition(ghost, x, -width, dur, remove)
-  setTimeout(remove, dur + 2000)
 }
 
 // ── TickerRuntime ────────────────────────────────────────────────────────────
@@ -360,6 +345,20 @@ function TickerRuntime({
 }) {
   const [watermarkSize, setWatermarkSize] = useState('82%')
   const sensorValues = useHASensors()
+  // Two strips ("lanes") take turns: in continuous mode the outgoing league keeps its own strip and running slide, untouched, while the
+  // other strip starts the next slot. trackRef always points at the active lane.
+  const [activeLane, setActiveLane] = useState(0)
+  const activeLaneRef = useRef(0)
+  activeLaneRef.current = activeLane
+  const laneEls = useRef([null, null])
+  const laneRefSetters = useRef([(el) => { laneEls.current[0] = el }, (el) => { laneEls.current[1] = el }]).current
+  const trackRef = useMemo(() => ({ get current() { return laneEls.current[activeLaneRef.current] }, set current(_v) {} }), [])
+  const [outgoing, setOutgoing] = useState(null)   // { lane, ha, games, renderLeague, brandLogoUrl } while the previous slot slides off
+  const outgoingRef = useRef(null)
+  const outgoingAnimRef = useRef(null)
+  const gamesRef = useRef(games)
+  gamesRef.current = games
+  const laneSnapshotRef = useRef({})
   // The HA cards can get wider after the first measure (sensor data arriving, fonts, a slower Pi): when the track's real width changes the scroll is restarted so its distance always covers the full width
   const [haTrackWidth, setHaTrackWidth] = useState(0)
   const haMeasuredRef = useRef(0)
@@ -372,10 +371,9 @@ function TickerRuntime({
     })
     obs.observe(track)
     return () => obs.disconnect()
-  }, [haSlotActive])
+  }, [haSlotActive, activeLane]) // eslint-disable-line react-hooks/exhaustive-deps
   const haSensors = homeAssistantBoard?.haSensors ?? []
   const shellRef = useRef(null)
-  const trackRef = useRef(null)
   const windowRef = useRef(null)
   const firstCardRef = useRef(null)
   const animRef = useRef(null)
@@ -403,12 +401,9 @@ function TickerRuntime({
     const x = currentX(track)
     const width = track ? track.scrollWidth : 0
     if (!Number.isFinite(x) || width < 10) return false
-    if (animRef.current) animRef.current.cancel()
-    animRef.current = startScrollTransition(track, x, -width, Math.max(50, Math.round((x + width) / run.speed * 1000)), run.doAdvance)
+    const limit = run.continuous ? containerWidthRef.current - run.gap * LEAGUE_GAP_FACTOR : 0
+    const handMs = Math.max(0, Math.round((x + width - limit) / run.speed * 1000))
     if (backupTimerRef.current) clearTimeout(backupTimerRef.current)
-    const handMs = run.continuous
-      ? Math.max(0, Math.round((x + width + run.gap * LEAGUE_GAP_FACTOR - containerWidthRef.current) / run.speed * 1000))
-      : Math.round((x + width) / run.speed * 1000) + 2000
     backupTimerRef.current = setTimeout(run.doAdvance, handMs)
     if (!run.prefetched) {
       if (prefetchTimerRef.current) clearTimeout(prefetchTimerRef.current)
@@ -424,6 +419,32 @@ function TickerRuntime({
     if (!track || !Number.isFinite(x)) return false
     const limit = run.continuous ? containerWidthRef.current - run.gap * LEAGUE_GAP_FACTOR : 0
     return x + track.scrollWidth > limit + 4
+  }
+  // Continuous hand-over: the running slide moves to the outgoing lane (kept as it is) and the other lane becomes the active one
+  const finishOutgoing = () => {
+    const out = outgoingRef.current
+    if (!out) return
+    outgoingRef.current = null
+    if (outgoingAnimRef.current) { outgoingAnimRef.current.cancel(); outgoingAnimRef.current = null }
+    const el = laneEls.current[out.lane]
+    if (el) { el.style.transition = 'none'; el.style.transform = ''; el.style.opacity = '0' }
+    setOutgoing(null)
+  }
+  const handOver = (run) => {
+    const lane = activeLaneRef.current
+    const track = laneEls.current[lane]
+    const x = currentX(track)
+    const remainingMs = Number.isFinite(x) && track ? Math.max(0, Math.round((x + track.scrollWidth) / run.speed * 1000)) : 0
+    const out = { lane, ha: run.kind === 'ha', games: gamesRef.current, ...laneSnapshotRef.current }
+    outgoingRef.current = out
+    outgoingAnimRef.current = animRef.current
+    animRef.current = null
+    run.outgoing = true
+    setTimeout(() => { if (outgoingRef.current === out) finishOutgoing() }, remainingMs + 300)
+    setOutgoing(out)
+    setActiveLane(1 - lane)
+    handoffAtRef.current = Date.now()
+    setHandoffCycle((c) => c + 1)
   }
   const sameRun = (run, kind, speed, gap) => Boolean(
     run && run.kind === kind && !run.advanced && run.cycle === handoffCycle && run.speed === speed && run.gap === gap && animRef.current,
@@ -487,17 +508,19 @@ function TickerRuntime({
     const run = { kind: 'ha', cycle: handoffCycle, speed, gap: sportsBoard?.cardGap ?? 50, continuous, advanced: false, prefetched: false }
     run.prefetch = () => { run.prefetched = true; onPrefetchNextRef.current?.() }
     const doHaAdvance = () => {
-      if (run.advanced) return
+      if (run.advanced) { if (run.outgoing) finishOutgoing(); return }
       if (notClearYet(run) && extendRun(run)) return
+      // the previous slot is still sliding off (a very short slot): wait for it, the next slot needs its lane
+      if (continuous && outgoingRef.current) { backupTimerRef.current = setTimeout(doHaAdvance, 150); return }
       run.advanced = true
       if (backupTimerRef.current) { clearTimeout(backupTimerRef.current); backupTimerRef.current = null }
-      if (continuous) { launchGhost(windowRef.current, trackRef.current, speed); handoffAtRef.current = Date.now(); setHandoffCycle((c) => c + 1) }
+      if (continuous) handOver(run)
       onAdvanceRef.current()
     }
     run.doAdvance = doHaAdvance
     runRef.current = run
-    animRef.current = startScrollTransition(track, startX, endX, dur, doHaAdvance)
-    backupTimerRef.current = setTimeout(doHaAdvance, continuous ? handDur : dur + 2000)
+    animRef.current = startScrollTransition(track, startX, startX - SLIDE_PX, Math.round(SLIDE_PX / speed * 1000), doHaAdvance)
+    backupTimerRef.current = setTimeout(doHaAdvance, continuous ? handDur : dur)
     prefetchTimerRef.current = setTimeout(run.prefetch, Math.max(handDur * 0.5, handDur - PREFETCH_LEAD_MS))
   }, [haSlotActive, haTrackWidth, haRotateMs, sportsBoard?.scrollSpeed, handoffCycle]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -549,16 +572,18 @@ function TickerRuntime({
     scrolledThisSlotRef.current = 0
     handoffGraceRef.current = Date.now() + 400
 
-    // continuous: hand over when the last card is one card-gap in from the right edge (the ghost carries the rest off screen)
+    // continuous: hand over when the last card is two card-gaps in from the right edge (its lane carries the rest off screen)
     const handDur = continuous ? Math.max(1500, Math.round((totalWidth + cardGap * LEAGUE_GAP_FACTOR) / speed * 1000)) : dur
     const run = { kind: 'sports', leagueId, session: sessionKey, boardWidth, cycle: handoffCycle, speed, gap: cardGap, continuous, advanced: false, prefetched: false }
     run.prefetch = () => { run.prefetched = true; onPrefetchNextRef.current?.() }
     const doAdvance = () => {
-      if (run.advanced || currentSlotLeagueIdRef.current !== leagueId) return
+      if (run.advanced) { if (run.outgoing) finishOutgoing(); return }
+      if (currentSlotLeagueIdRef.current !== leagueId) return
       if (notClearYet(run) && extendRun(run)) return
+      if (continuous && outgoingRef.current) { backupTimerRef.current = setTimeout(doAdvance, 150); return }
       run.advanced = true
       if (backupTimerRef.current) { clearTimeout(backupTimerRef.current); backupTimerRef.current = null }
-      if (continuous) { launchGhost(windowRef.current, trackRef.current, speed); handoffAtRef.current = Date.now(); setHandoffCycle((c) => c + 1) }
+      if (continuous) handOver(run)
       onAdvanceRef.current()
       handoffGraceRef.current = Date.now() + 800
       setTimeout(() => onHandoffCheckRef.current(), 900)
@@ -566,8 +591,8 @@ function TickerRuntime({
 
     run.doAdvance = doAdvance
     runRef.current = run
-    animRef.current = startScrollTransition(track, startX, endX, dur, doAdvance)
-    backupTimerRef.current = setTimeout(doAdvance, continuous ? handDur : dur + 2000)
+    animRef.current = startScrollTransition(track, startX, startX - SLIDE_PX, Math.round(SLIDE_PX / speed * 1000), doAdvance)
+    backupTimerRef.current = setTimeout(doAdvance, continuous ? handDur : dur)
     prefetchTimerRef.current = setTimeout(run.prefetch, Math.max(handDur * 0.5, handDur - PREFETCH_LEAD_MS))
 
     setTimeout(() => onHandoffCheckRef.current(), 600)
@@ -613,7 +638,7 @@ function TickerRuntime({
     ).then(() => { clearTimeout(fallbackTimer); revealTrack() })
 
     return () => { cancelled = true; clearTimeout(fallbackTimer) }
-  }, [displayLeague?.id, games.length, initialPreFetchesComplete]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [displayLeague?.id, games.length, initialPreFetchesComplete, handoffCycle]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Watermark image size measurement ─────────────────────────────────────
   useEffect(() => {
@@ -636,6 +661,8 @@ function TickerRuntime({
   const hasEnabledLeagues = leagues.length > 0
 
   const brandLogoUrl = resolveLeagueLogo(brandLeague, payloadByLeagueId[brandLeague?.id])
+  // what the outgoing lane keeps showing for its cards after the hand-over
+  laneSnapshotRef.current = { renderLeague, brandLogoUrl }
 
   // Continuous mode: the league box in the corner switches when the new league's first card reaches it (it enters at the right edge while
   // the old league is still passing the box), not the moment the slot changes.
@@ -706,50 +733,62 @@ function TickerRuntime({
           }}
         >
           <div className="ticker-runtime-marquee-window" ref={windowRef}>
-            <div
-              className={`ticker-runtime-track${haSlotActive ? ' ha-track' : ''}`}
-              ref={trackRef}
-              role="list"
-              aria-label="Ticker games"
-            >
-              {haSlotActive
-                ? <HATickerCards homeAssistantBoard={homeAssistantBoard} sensorValues={sensorValues} />
-                : seamlessGames.map((item, index) => {
-                if (item && item._spacer) {
-                  return (
-                    <div
-                      key={`spacer-${index}`}
-                      style={{ width: `${item.width}px`, flexShrink: 0, height: '100%' }}
-                      aria-hidden="true"
-                    />
-                  )
-                }
+            {[0, 1].map((lane) => {
+              const isActive = lane === activeLane
+              const out = !isActive && outgoing && outgoing.lane === lane ? outgoing : null
+              const showHa = isActive ? haSlotActive : Boolean(out?.ha)
+              const laneGames = isActive ? seamlessGames : (out && !out.ha ? out.games : [])
+              const laneLeague = isActive ? renderLeague : out?.renderLeague
+              const laneLogo = isActive ? brandLogoUrl : out?.brandLogoUrl
+              return (
+                <div
+                  key={lane}
+                  className={`ticker-runtime-track${showHa ? ' ha-track' : ''}`}
+                  ref={laneRefSetters[lane]}
+                  role={isActive ? 'list' : undefined}
+                  aria-hidden={isActive ? undefined : 'true'}
+                  aria-label={isActive ? 'Ticker games' : undefined}
+                >
+                  {showHa
+                    ? <HATickerCards homeAssistantBoard={homeAssistantBoard} sensorValues={sensorValues} />
+                    : laneGames.map((item, index) => {
+                    if (item && item._spacer) {
+                      return (
+                        <div
+                          key={`spacer-${index}`}
+                          style={{ width: `${item.width}px`, flexShrink: 0, height: '100%' }}
+                          aria-hidden="true"
+                        />
+                      )
+                    }
 
-                const game = item
-                const isSoloSlate = games.length === 1
-                const isDuoSlate = games.length === 2
-                const isFirstCardForMeasure = index === 0
-                const CardComponent = (game?.isRacing || WIREFRAME_STYLES.has(game?.cardStyle))
-                  ? null
-                  : pickCardComponent(game)
-                const copyIdx = index < games.length ? 0 : 1
-                const cardKey = `${copyIdx}-${game.id || `${game?.teams?.away?.id || ''}-${game?.teams?.home?.id || ''}-${game?.startTimeUtc || ''}`}`
+                    const game = item
+                    const isSoloSlate = laneGames.length === 1
+                    const isDuoSlate = laneGames.length === 2
+                    const isFirstCardForMeasure = isActive && index === 0
+                    const CardComponent = (game?.isRacing || WIREFRAME_STYLES.has(game?.cardStyle))
+                      ? null
+                      : pickCardComponent(game)
+                    const copyIdx = index < laneGames.length ? 0 : 1
+                    const cardKey = `${copyIdx}-${game.id || `${game?.teams?.away?.id || ''}-${game?.teams?.home?.id || ''}-${game?.startTimeUtc || ''}`}`
 
-                return (
-                  <MemoizedCard
-                    key={cardKey}
-                    game={game}
-                    isSoloSlate={isSoloSlate}
-                    isDuoSlate={isDuoSlate}
-                    isFirstCardForMeasure={isFirstCardForMeasure}
-                    CardComponent={CardComponent}
-                    firstCardRef={firstCardRef}
-                    renderLeague={renderLeague}
-                    leagueLogoUrl={brandLogoUrl}
-                  />
-                )
-              })}
-            </div>
+                    return (
+                      <MemoizedCard
+                        key={cardKey}
+                        game={game}
+                        isSoloSlate={isSoloSlate}
+                        isDuoSlate={isDuoSlate}
+                        isFirstCardForMeasure={isFirstCardForMeasure}
+                        CardComponent={CardComponent}
+                        firstCardRef={firstCardRef}
+                        renderLeague={laneLeague}
+                        leagueLogoUrl={laneLogo}
+                      />
+                    )
+                  })}
+                </div>
+              )
+            })}
           </div>
 
           <SensorCornerWidgets haSensors={haSensors} sensorValues={sensorValues} />
