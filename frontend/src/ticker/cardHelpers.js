@@ -414,7 +414,6 @@ export function extractFootballLiveSituation(rawEvent, game) {
   const distance = Number.isInteger(Number(situation.distance)) ? Number(situation.distance) : (Number.isInteger(liveState.distance) ? liveState.distance : null)
   const yardLine = Number.isFinite(Number(situation.yardLine)) ? Number(situation.yardLine) : (Number.isFinite(Number(liveState.yardLine)) ? Number(liveState.yardLine) : null)
   const possessionText = String(situation.possessionText || liveState.possessionText || '').trim()
-  const isRedZone = Boolean(situation.isRedZone ?? liveState.isRedZone)
   const homeTimeouts = Number.isInteger(Number(situation.homeTimeouts)) ? Number(situation.homeTimeouts) : (Number.isInteger(liveState.homeTimeouts) ? liveState.homeTimeouts : null)
   const awayTimeouts = Number.isInteger(Number(situation.awayTimeouts)) ? Number(situation.awayTimeouts) : (Number.isInteger(liveState.awayTimeouts) ? liveState.awayTimeouts : null)
   const downDistanceText = String(situation.downDistanceText || liveState.downDistanceText || '').trim()
@@ -429,6 +428,10 @@ export function extractFootballLiveSituation(rawEvent, game) {
   let possessionSide = null
   if (possessionId && homeId && possessionId === homeId) possessionSide = 'home'
   else if (possessionId && awayId && possessionId === awayId) possessionSide = 'away'
+  // Red zone from the ball's spot (inside the opponent's 20), not ESPN's isRedZone: ESPN leaves that flag on between plays
+  // (seen 2026-12-20: Miami ball on its own 35 during a timeout, isRedZone true). yardLine is from the home goal (see below).
+  const isRedZone = Boolean(possessionSide && Number.isFinite(yardLine)
+    && (possessionSide === 'home' ? yardLine >= 80 : yardLine <= 20))
 
   // The field reserves a FIELD_INSET_PCT-wide end zone at each edge (.fld-ez in
   // TickerCards.css), so the actual 100-yard playing field spans only the middle
